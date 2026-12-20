@@ -1,0 +1,77 @@
+/* Size against the visible diagram, including when the inspector is open. */
+.lab-canvas {
+  container: diagram / size;
+}
+
+.canvas-controls {
+  gap: .125rem;
+  bottom: 1rem;
+  right: .5rem;
+}
+
+.canvas-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding-inline: .3rem;
+  border-radius: .625rem;
+  font-size: .8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-controls button:first-child {
+  color: #93c5fd;
+  background: #15294f;
+  box-shadow: inset 0 0 0 1px #244375;
+}
+
+.canvas-controls button:hover { background: #23324c; color: white; }
+.canvas-controls button:focus-visible { outline: 2px solid #67e8f9; }
+.canvas-controls button:disabled { opacity: .45; cursor: default; }
+
+@container diagram (width < 24rem) {
+  .canvas-controls button:nth-child(-n+2) svg { display: none; }
+}
+
+@container diagram (width < 20rem) {
+  .canvas-controls { bottom: 5rem; }
+}
+
+@container diagram (width >= 25rem) {
+  .canvas-controls button { padding-inline: .625rem; font-size: .875rem; }
+}
+
+@container diagram (width >= 45rem) {
+  .canvas-controls { right: 50%; translate: 50% 0; }
+}
+
+@container diagram (45rem <= width < 50rem) {
+  .canvas-controls { right: 55%; }
+}
+
+@container diagram (max-width: 44.99rem) or (max-height: 31.24rem) {
+  .lab-legend, .react-flow__minimap { display: none; }
+}
+
+.lab-tools :is(button, summary):focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 1px;
+}
+.lab-tools details[open] summary svg:last-child { rotate: 180deg; }
+.lab-tools .editor-tools button { min-height: 2.5rem; }
+.lab-tools .editor-tools button:not([draggable]) { font-size: .875rem; }
+.lab-canvas[data-mode="explore"] .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.lab-canvas[data-mode="explore"] .react-flow__node { cursor: pointer; }
+.lab-canvas[data-placing] .react-flow__pane { cursor: crosshair; }
+.lab-canvas .react-flow__node.selected > div { outline: 2px solid #60a5fa; outline-offset: 4px; }
+
+/* Keep the measured box stable while switching between overview and detailed labels. */
+.lab-canvas [data-compact] .lab-node-copy { opacity: 0; }
+.lab-canvas [data-compact] .lab-node-body svg { width: 30px; height: 30px; }

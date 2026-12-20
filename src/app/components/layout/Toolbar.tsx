@@ -7,14 +7,10 @@ import {
   Eye,
   Layout,
   Trash2,
-  Clock,
   Shield,
-  Workflow,
+  PencilLine,
+  SlidersHorizontal,
   Settings,
-  Bell,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
   Search,
   X as XIcon,
   Plus,
@@ -25,7 +21,7 @@ import {
   Lock,
   Unlock,
   Database,
-  Image,
+  Image as ImageIcon,
   FileCode,
   Cloud,
   Server,
@@ -38,12 +34,9 @@ import {
   Wifi,
   Grid3x3,
   Sparkles,
-  ChevronRight,
   Copy,
   Clipboard,
   // Security icons
-  Fingerprint,
-  Key,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -59,19 +52,19 @@ import {
   GitBranch,
   Webhook,
   Package,
-  Bug,
   TestTube,
-  Binary,
   // AI & ML
   Brain,
   Bot,
   Cpu,
 } from "lucide-react";
+import type { Node } from "reactflow";
+import NodeExplorer from "./NodeExplorer";
 import viewsData from "@/data/views.json";
 import { SavedLayout } from "@/lib/layoutStorage";
 import { BgColor, BgPattern } from "../diagram/LabDiagram";
 
-type NodeTemplate = {
+export type NodeTemplate = {
   id: string;
   type: string;
   name: string;
@@ -80,7 +73,7 @@ type NodeTemplate = {
   description: string;
 };
 
-const nodeTemplates: NodeTemplate[] = [
+export const nodeTemplates: NodeTemplate[] = [
   // Infrastructure
   { id: "laptop",    type: "host",              name: "Laptop",    icon: <Laptop    size={18} />, color: "#60a5fa", description: "Local workstation" },
   { id: "cloud",     type: "cloud-host",        name: "Cloud",     icon: <Cloud     size={18} />, color: "#f97316", description: "Cloud instance" },
@@ -127,6 +120,12 @@ const nodeTemplates: NodeTemplate[] = [
 ];
 
 interface ToolbarProps {
+  editing: boolean;
+  onEditingChange: (enabled: boolean) => void;
+  nodes: Node[];
+  selectedId?: string;
+  pendingId?: string;
+  onPick: (template: NodeTemplate | null) => void;
   activeView: string;
   onViewChange: (viewId: string) => void;
   onSave: () => void;
@@ -136,9 +135,6 @@ interface ToolbarProps {
   savedLayouts: SavedLayout[];
   onLoadLayout: (layoutId: string) => void;
   onDeleteLayout: (layoutId: string) => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onFitView: () => void;
   onSearch: (query: string) => void;
   isAdmin: boolean;
   onAdminLogin: () => void;
@@ -164,6 +160,7 @@ interface ToolbarProps {
 }
 
 export default function Toolbar({
+  editing, onEditingChange, nodes, selectedId, pendingId, onPick,
   activeView,
   onViewChange,
   onSave,
@@ -190,9 +187,6 @@ export default function Toolbar({
   onAdminDashboard,
   onLoadLayout,
   onDeleteLayout,
-  onZoomIn,
-  onZoomOut,
-  onFitView,
   onSearch,
   backgroundColor,
   onBackgroundColorChange,
@@ -243,27 +237,38 @@ export default function Toolbar({
 
   const getViewIcon = (viewId: string) => {
     const icons: Record<string, React.ReactElement> = {
-      full: <Eye size={20} />,
-      ceh: <Shield size={20} />,
-      cloud: <Workflow size={20} />,
-      proxmox: <Layout size={20} />,
+      full: <Network size={17} className="text-blue-400" />,
+      ceh: <Shield size={17} className="text-purple-400" />,
+      cloud: <Cloud size={17} className="text-orange-400" />,
+      proxmox: <Server size={17} className="text-emerald-400" />,
     };
     return icons[viewId] || <Eye size={20} />;
   };
 
+  const query = searchQuery.trim().toLowerCase();
+
   return (
-    <aside className="w-64 md:w-72 h-full border-r border-slate-800 p-3 md:p-4 flex flex-col gap-4 md:gap-6 backdrop-blur-xl bg-slate-950/60 z-20 overflow-y-auto">
-      {/* Search Section */}
-      <div className="space-y-2">
-        <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
-          Search
-        </span>
+    <aside aria-label="Lab workspace" className="lab-tools w-64 md:w-72 h-full border-r border-slate-800 flex flex-col bg-slate-950">
+      <div className="p-3 md:p-4 border-b border-slate-800/80">
+        <div role="group" aria-label="Workspace mode" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/80 p-1 text-sm font-medium">
+          <button aria-pressed={!editing} onClick={() => onEditingChange(false)}
+            className="flex items-center justify-center gap-2 rounded-lg min-h-10 text-slate-400 hover:text-slate-100 aria-pressed:bg-blue-500/15 aria-pressed:text-blue-300 aria-pressed:ring-1 aria-pressed:ring-blue-500/30">
+            <Eye size={16} /> Explore
+          </button>
+          <button aria-pressed={editing} onClick={() => onEditingChange(true)}
+            className="flex items-center justify-center gap-2 rounded-lg min-h-10 text-slate-400 hover:text-slate-100 aria-pressed:bg-purple-500/15 aria-pressed:text-purple-300 aria-pressed:ring-1 aria-pressed:ring-purple-500/30">
+            <PencilLine size={16} /> Edit mode
+          </button>
+        </div>
+      </div>
+      <div key={editing ? "edit" : "explore"} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-5">
         <form onSubmit={handleSearchSubmit} className="relative">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={handleSearchKeyDown}
+            aria-label="Find node"
             placeholder="Find node..."
             suppressHydrationWarning
             className="
@@ -271,7 +276,7 @@ export default function Toolbar({
               bg-slate-800/50 border border-slate-700
               rounded-lg text-sm text-slate-200
               placeholder:text-slate-500
-              focus:outline-none focus:border-blue-500/50 focus:bg-slate-800/70
+              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 focus:border-blue-500/50 focus:bg-slate-800/70
               transition-all
             "
           />
@@ -292,13 +297,12 @@ export default function Toolbar({
             </button>
           )}
         </form>
-      </div>
 
-      {/* Node Editor Section */}
-      <div className="space-y-2 pt-2 border-t border-slate-800">
+      {editing && (
+        <div className="editor-tools space-y-2">
         <div className="flex items-center justify-between px-2">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            Node Editor
+            Node editor
           </span>
           {isAdmin ? (
             <div className="flex items-center gap-1">
@@ -357,7 +361,8 @@ export default function Toolbar({
             
             {/* Drag & Drop Palette Toggle */}
             <button
-              onClick={() => setPaletteExpanded((prev) => !prev)}
+              aria-expanded={paletteExpanded}
+              onClick={() => { if (paletteExpanded) onPick(null); setPaletteExpanded(!paletteExpanded); }}
               className={
                 `flex items-center gap-2 p-2 rounded-lg transition-all w-full
                 ${paletteExpanded 
@@ -369,44 +374,35 @@ export default function Toolbar({
             >
               <Grid3x3 size={18} />
               <span className="text-xs md:text-sm font-medium flex-1 text-left">
-                Drag Icons
+                Node palette
               </span>
               {paletteExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
             {/* Inline draggable palette */}
             {paletteExpanded && (
-              <div className="grid grid-cols-2 gap-1.5 px-1 py-2">
-                {nodeTemplates.map((template) => (
-                  <div
-                    key={template.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(
-                        "application/reactflow",
-                        JSON.stringify({ id: template.id, type: template.type, name: template.name, color: template.color, description: template.description })
-                      );
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    className="
-                      group cursor-move flex flex-col items-center gap-1 p-2
-                      rounded-lg border border-slate-700/60
-                      hover:border-blue-500/50 hover:bg-blue-500/5
-                      transition-all select-none
-                    "
-                    title={template.description}
-                  >
-                    <div
-                      style={{ color: template.color }}
-                      className="group-hover:scale-110 transition-transform"
+              <div className="py-2">
+                <p className="px-1 pb-3 text-xs leading-relaxed text-slate-400">Drag a device onto the map, or select it and tap to place.</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {nodeTemplates.map(template => (
+                    <button
+                      key={template.id}
+                      draggable
+                      aria-pressed={pendingId === template.id}
+                      onClick={() => onPick(pendingId === template.id ? null : template)}
+                      onDragStart={event => {
+                        onPick(null);
+                        event.dataTransfer.setData("application/reactflow", template.id);
+                        event.dataTransfer.effectAllowed = "copy";
+                      }}
+                      className="cursor-grab flex flex-col items-center gap-1 py-2 rounded-lg border border-slate-800 bg-slate-900/50 hover:border-blue-500/60 hover:bg-blue-500/10 aria-pressed:bg-blue-500/20 aria-pressed:border-blue-400 transition-colors select-none"
+                      title={template.description}
                     >
-                      {template.icon}
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium text-center leading-tight">
-                      {template.name}
-                    </span>
-                  </div>
-                ))}
+                      <span style={{ color: template.color }}>{template.icon}</span>
+                      <span className="text-[11px] text-slate-300">{template.name}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -416,14 +412,12 @@ export default function Toolbar({
             onClick={onGenerateWithAI}
             className="
               flex items-center gap-2 md:gap-3 p-2 rounded-lg w-full transition-all
-              bg-gradient-to-r from-purple-500/20 to-pink-500/20
-              text-purple-400 hover:from-purple-500/30 hover:to-pink-500/30
-              border border-purple-500/40 hover:border-purple-500/60
-              shadow-lg shadow-purple-500/20
+              text-slate-300 hover:bg-purple-500/10 hover:text-purple-300
+              border border-slate-700 hover:border-purple-500/40
             "
-            title="Build infrastructure with AI (click to toggle)"
+            title="Generate a topology with AI"
           >
-            <Sparkles size={18} className="animate-pulse" />
+            <Sparkles size={18} className="text-purple-400" />
             <span className="text-xs md:text-sm font-medium">Generate with AI</span>
           </button>
 
@@ -554,7 +548,7 @@ export default function Toolbar({
                   "
                   title="Export as PNG image"
                 >
-                  <Image size={14} />
+                  <ImageIcon size={14} />
                   <span className="text-xs font-medium">PNG</span>
                 </button>
                 <div className="flex items-center gap-1">
@@ -637,18 +631,21 @@ export default function Toolbar({
         </div>
       </div>
 
+      )}
+
       {/* Filters Section */}
       <div className="space-y-3 md:space-y-4">
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-400 uppercase px-2 tracking-wider">
             Filters
           </span>
           {Object.entries(views).map(([id, config]) => (
             <button
               key={id}
+              aria-pressed={activeView === id}
               onClick={() => onViewChange(id)}
               className={`
-                flex items-center gap-2 md:gap-3 p-2 rounded-lg w-full transition-all text-left
+                flex items-center gap-2 md:gap-3 min-h-10 px-2.5 rounded-lg w-full transition-colors text-left
                 ${
                   activeView === id
                     ? "bg-blue-500/10 text-blue-400"
@@ -658,11 +655,16 @@ export default function Toolbar({
               title={config.description}
             >
               {getViewIcon(id)}
-              <span className="text-xs md:text-sm font-medium truncate">{config.name}</span>
+              <span className="text-sm font-medium truncate">{config.name}</span>
+              {activeView === id && <span aria-hidden="true" className="ml-auto font-mono text-xs">{nodes.length}</span>}
             </button>
           ))}
         </div>
 
+        {!editing && (
+          <NodeExplorer nodes={nodes} query={query} selectedId={selectedId} onLocate={onSearch} />
+        )}
+        {editing && <>
         {/* Layout Actions */}
         <div className="pt-2 md:pt-4 flex flex-col gap-1">
           <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
@@ -739,61 +741,47 @@ export default function Toolbar({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Zoom Controls */}
-      <div className="mt-auto pt-3 md:pt-4 border-t border-slate-800 space-y-2">
+      <div className="space-y-2 border-t border-slate-800 pt-3">
         <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
-          View Controls
+          Layout mode
         </span>
-        <div className="flex gap-2">
+        <div className="flex gap-1 p-1 bg-slate-800/50 rounded-lg">
           <button
-            onClick={onZoomOut}
-            className="
-              flex-1 flex items-center justify-center gap-2 p-2 rounded-lg
-              text-slate-400 hover:bg-slate-800/50 hover:text-slate-300
-              border border-slate-700/50 hover:border-slate-600
-              transition-all
-            "
-            title="Zoom Out"
-            aria-label="Zoom Out"
+            onClick={() => onLayoutModeChange("auto")}
+            className={`
+              flex-1 px-3 py-1.5 rounded text-xs font-medium transition-all
+              ${
+                layoutMode === "auto"
+                  ? "bg-purple-500/20 text-purple-300"
+                  : "text-slate-400 hover:text-slate-300"
+              }
+            `}
           >
-            <ZoomOut size={16} />
+            Auto
           </button>
           <button
-            onClick={onFitView}
-            className="
-              flex-1 flex items-center justify-center gap-2 p-2 rounded-lg
-              text-slate-400 hover:bg-blue-500/10 hover:text-blue-400
-              border border-slate-700/50 hover:border-blue-500/50
-              transition-all
-            "
-            title="Fit View"
-            aria-label="Fit View"
+            onClick={() => onLayoutModeChange("manual")}
+            className={`
+              flex-1 px-3 py-1.5 rounded text-xs font-medium transition-all
+              ${
+                layoutMode === "manual"
+                  ? "bg-purple-500/20 text-purple-300"
+                  : "text-slate-400 hover:text-slate-300"
+              }
+            `}
           >
-            <Maximize2 size={16} />
-          </button>
-          <button
-            onClick={onZoomIn}
-            className="
-              flex-1 flex items-center justify-center gap-2 p-2 rounded-lg
-              text-slate-400 hover:bg-slate-800/50 hover:text-slate-300
-              border border-slate-700/50 hover:border-slate-600
-              transition-all
-            "
-            title="Zoom In"
-            aria-label="Zoom In"
-          >
-            <ZoomIn size={16} />
+            Manual
           </button>
         </div>
       </div>
+        </>}
+      </div>
+      </div>
 
-      {/* Background Controls */}
-      <div className="space-y-2 pt-3 md:pt-4 border-t border-slate-800">
-        <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
-          Background
-        </span>
+      <details className="border-t border-slate-800 p-3 text-slate-400">
+        <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-900 hover:text-white">
+          <SlidersHorizontal size={16} /> Background <ChevronUp size={15} className="ml-auto" />
+        </summary>
         <div className="space-y-3">
           {/* Color Swatches */}
           <div className="px-2">
@@ -896,42 +884,8 @@ export default function Toolbar({
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
-      {/* Layout Mode Toggle - Ocultar en móviles */}
-      <div className="hidden md:block space-y-2 pt-3 md:pt-4">
-        <span className="text-[10px] font-bold text-slate-400 uppercase px-2 tracking-wider">
-          Mode
-        </span>
-        <div className="flex gap-1 p-1 bg-slate-800/50 rounded-lg">
-          <button
-            onClick={() => onLayoutModeChange("auto")}
-            className={`
-              flex-1 px-3 py-1.5 rounded text-xs font-medium transition-all
-              ${
-                layoutMode === "auto"
-                  ? "bg-purple-500/20 text-purple-300"
-                  : "text-slate-400 hover:text-slate-300"
-              }
-            `}
-          >
-            Auto
-          </button>
-          <button
-            onClick={() => onLayoutModeChange("manual")}
-            className={`
-              flex-1 px-3 py-1.5 rounded text-xs font-medium transition-all
-              ${
-                layoutMode === "manual"
-                  ? "bg-purple-500/20 text-purple-300"
-                  : "text-slate-400 hover:text-slate-300"
-              }
-            `}
-          >
-            Manual
-          </button>
-        </div>
-      </div>
     </aside>
   );
 }

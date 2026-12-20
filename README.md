@@ -16,7 +16,7 @@ Interactive visualization and documentation of homelab network topology with AI-
 - 🎨 **Interactive Diagram**: React Flow-based topology visualization with drag, zoom, and pan
 - 💬 **AI Chat Assistant**: Context-aware LLM integration with infrastructure knowledge
 - 📝 **Rich Documentation**: Markdown-formatted docs with syntax highlighting for each node
-- ✏️ **Live Editor**: Admin mode for adding/editing nodes and connections in real-time
+- ✏️ **Edit mode**: Place nodes, draw connections and edit a local diagram. Permanent saves require admin mode.
 - 🎭 **Multiple Views**: Filter by layer (physical/virtual/cloud) or infrastructure type
 - 🔒 **Security Guardrails**: Anti-jailbreak protection to keep chat focused on infrastructure
 - ⚡ **Token Optimization**: Smart context selection reduces LLM API costs by 90%
@@ -89,11 +89,20 @@ npm start
 
 ### Viewing Infrastructure
 
-- **Navigate**: Use top navigation to switch between views (Architecture, Security, etc.)
-- **Search**: Type node names in the toolbar search
-- **Filter**: Click layer filters (Physical/Virtual/Cloud) to focus
-- **Zoom**: Scroll to zoom, drag to pan, or use MiniMap for navigation
-- **Details**: Click any node to see detailed documentation
+**Explore** is the default. Browse the topology tree or search within the current filter to locate a node and open its details. Editing controls are hidden, and the diagram ignores moves, connections and deletion while you explore.
+
+Switch between **Diagram**, **Hardware** and **Services** at the top of the workspace. Use the sidebar to search for a node or choose Full Lab, CEH Lab, Cloud Services or Proxmox Lab. Selecting a node opens Overview, Docs and Config.
+
+### Navigating the diagram
+
+- **Center** moves the filtered diagram back to the middle at the current zoom.
+- **Fit View** adjusts the zoom to show all nodes in the current filter. On phones, use this overview to get your bearings, then pinch or press **+** to inspect a branch.
+- **Return to map** appears when every node is off screen. Changing filters also fits the result if none of its nodes are visible.
+- Drag the background to pan. Use the wheel, pinch gesture, **−** or **+** to zoom. The percentage shows the current scale. Larger canvases also have a draggable minimap.
+
+The automatic layout uses measured card widths. Camera controls leave manual positions and saved layouts intact. **Reset All** clears saved layouts and restores the original topology.
+
+The header's “System Online” label is static. Node indicators reflect the values supplied in `src/data/status.json`. They do not verify the current health of the physical lab.
 
 ### AI Chat Assistant
 
@@ -107,14 +116,14 @@ npm start
 
 The chat uses optimized context to minimize token usage while maintaining accuracy.
 
-### Editing Infrastructure (Admin)
+### Editing the diagram
 
-1. Click Admin icon (top-right)
-2. Enter password (from `NEXT_PUBLIC_ADMIN_PASSWORD`)
-3. Edit node properties in the modal
-4. Click "Save Changes" to persist
+1. Select **Edit mode** in the sidebar. Continue with the current diagram or choose **New Canvas** and confirm to start with an empty workspace.
+2. Open **Node palette**. Drag a template onto the diagram, or select it and click or tap the desired position. Press Escape or use the close button to cancel. The card is centered on that point at the current pan and zoom. A new root switches the filter to Full Lab.
+3. Click a node to edit its properties. In Manual layout, drag cards to move them and use the connection handles to link them. **Auto** arranges the current topology again. To return to the original infrastructure from a new canvas, use **Reset Diagram**.
+4. Switch back to **Explore** to inspect your changes. Changing modes keeps the current session intact.
 
-Changes are saved to `src/data/infrastructure.json`.
+**Save Layout** stores positions for the current filter in this browser. It does not persist new nodes. Use **Export To** for a copy of the topology before reloading. **Admin Mode** is separate from the workspace mode and is required for **Save Permanently**.
 
 ## 🏗️ Project Structure
 

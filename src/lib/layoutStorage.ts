@@ -100,8 +100,8 @@ export const clearAllLayouts = (): void => {
  * Aplica las posiciones guardadas a los nodos
  */
 export const applyLayout = (nodes: Node[], layout: LayoutData): Node[] => {
-  return nodes.map((node) => ({
-    ...node,
-    position: layout[node.id] || node.position,
-  }));
+  return nodes.map(node => layout[node.id]
+    ? { ...node, position: layout[node.id], positionAbsolute: undefined, column: undefined }
+    : node
+  );
 };
