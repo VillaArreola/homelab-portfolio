@@ -1,3 +1,5 @@
+import type { Edge, Node } from "reactflow";
+import type { LucideIcon } from "lucide-react";
 import { InfraTreeNode, CrossConnection } from "@/lib/infraTypes";
 import statusMap from "@/data/status.json";
 import connectionsData from "@/data/connections.json";
@@ -39,7 +41,6 @@ import {
   Code,
   Code2,
   Braces,
-  FileCode,
   FileCode2,
   GitBranch,
   GitCommit,
@@ -58,7 +59,27 @@ import {
 } from "lucide-react";
 import { createElement } from "react";
 
-const X_GAP = 220;
+// A saved or dragged node has absolute coordinates instead of a column.
+export type LabNode = Node & { column?: number; centerOnMeasure?: boolean };
+const DEFAULT_WIDTH = 200;
+const GAP = 32;
+
+export function spaceColumns(nodes: LabNode[]): LabNode[] {
+  const width = nodes.reduce((max, n) => n.column === undefined ? max : Math.max(max, n.width ?? 0), DEFAULT_WIDTH);
+  return nodes.map(node => {
+    // Anchor the first rendered card at the pointer, even when its label changes its width.
+    if (node.centerOnMeasure && node.width && node.height) {
+      return {
+        ...node, centerOnMeasure: false,
+        position: { x: node.position.x - node.width / 2, y: node.position.y - node.height / 2 },
+      };
+    }
+    if (node.column === undefined) return node;
+    const x = node.column * (width + GAP) + (width - (node.width ?? DEFAULT_WIDTH)) / 2;
+    return x === node.position.x ? node : { ...node, position: { ...node.position, x } };
+  });
+}
+
 const Y_GAP = 160;
 
 // ================================
@@ -155,6 +176,7 @@ function getIcon(type: string, id: string, customIconKey?: string) {
   }
 
   // Iconos específicos por ID
+  if (id.startsWith("server-") && type === "hypervisor") return createElement(Server, { size: 24 });
   if (id === "laptop") return createElement(Laptop, { size: 24, strokeWidth: 2 });
   if (id === "oci" || type === "cloud-host") return createElement(Cloud, { size: 24, strokeWidth: 2 });
   if (id === "kali") return createElement(Terminal, { size: 24, strokeWidth: 2 });
@@ -164,7 +186,8 @@ function getIcon(type: string, id: string, customIconKey?: string) {
   if (id.includes("pfsense")) return createElement(Shield, { size: 24, strokeWidth: 2 });
 
   // Iconos por tipo
-  const iconMap: Record<string, any> = {
+  const iconMap: Record<string, LucideIcon> = {
+    storage: HardDrive,
     host: Laptop,
     hypervisor: HardDrive,
     vm: Monitor,
@@ -256,63 +279,21 @@ export function treeToReactFlow(
   roots: InfraTreeNode[],
   connections: CrossConnection[] = connectionsData as CrossConnection[]
 ) {
-  const nodes: any[] = [];
-  const edges: any[] = [];
+  const nodes: LabNode[] = [];
+  const edges: Edge[] = [];
+  let nextColumn = 0;
 
-  let cursorX = 0;
-
-  function layout(
-    node: InfraTreeNode,
-    depth: number,
-    parentId?: string
-  ): number {
-    // ---------- HOJA ----------
-    if (node.children.length === 0) {
-      const x = cursorX;
-      const y = depth * Y_GAP;
-
-      nodes.push({
-        id: node.id,
-        type: "infra",
-        position: { x, y },
-        data: {
-          label: node.name,
-          role: node.purpose,
-          color: getIconColor(node.type, node.id, node.iconColor),
-          icon: getIcon(node.type, node.id, node.icon),
-          status: getStatus(node.id),
-          parent: parentId, // Agregar referencia al padre
-          ip: node.ip,
-          dns: node.dns,
-          port: node.port,
-        },
-      });
-
-      if (parentId) {
-        edges.push({
-          id: `${parentId}-${node.id}`,
-          source: parentId,
-          target: node.id,
-        });
-      }
-
-      cursorX += X_GAP;
-      return x;
-    }
-
-    // ---------- NODO CON HIJOS ----------
-    const childXs = node.children.map((child) =>
-      layout(child, depth + 1, node.id)
-    );
-
-    const x =
-      (Math.min(...childXs) + Math.max(...childXs)) / 2;
-    const y = depth * Y_GAP;
+  function layout(node: InfraTreeNode, depth: number, parentId?: string): number {
+    const children = node.children.map(child => layout(child, depth + 1, node.id));
+    const column = children.length
+      ? (children[0] + children[children.length - 1]) / 2
+      : nextColumn++;
 
     nodes.push({
       id: node.id,
       type: "infra",
-      position: { x, y },
+      column,
+      position: { x: column * (DEFAULT_WIDTH + GAP), y: depth * Y_GAP },
       data: {
         label: node.name,
         role: node.purpose,
@@ -334,7 +315,7 @@ export function treeToReactFlow(
       });
     }
 
-    return x;
+    return column;
   }
 
   // ================================
@@ -342,7 +323,7 @@ export function treeToReactFlow(
   // ================================
   roots.forEach((root) => {
     layout(root, 0);
-    cursorX += X_GAP * 2; // separación entre árboles (Laptop / OCI)
+    nextColumn += 2; // separación entre árboles (Laptop / OCI)
   });
 
   // ================================

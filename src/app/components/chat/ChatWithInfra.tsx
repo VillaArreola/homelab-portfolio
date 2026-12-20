@@ -156,7 +156,7 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
   };
 
   return (
-    <div className="w-[380px] bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 shadow-2xl rounded-2xl flex flex-col">
+    <div className="w-[min(380px,calc(100cqw-1.5rem))] bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 shadow-2xl rounded-2xl flex flex-col">
       {/* Header con toggle */}
       <div 
         className="flex items-center justify-between px-3 py-2 border-b border-slate-700/50 rounded-t-2xl bg-gradient-to-r from-blue-600/10 to-purple-600/10 cursor-pointer"
@@ -185,7 +185,7 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
       {!isCollapsed && (
         <>
           {/* Messages Container */}
-          <div className="h-[400px] overflow-y-auto p-3 space-y-2">
+          <div className="h-[clamp(5rem,calc(100dvh-21rem),400px)] overflow-y-auto p-3 space-y-2">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center space-y-3">
                 <div className="relative">

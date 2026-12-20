@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import ReactFlow, {
   Background,
   MiniMap,
-  useNodesState,
+  applyNodeChanges,
+  type NodeChange,
   useEdgesState,
   Node,
   Edge,
@@ -18,12 +19,14 @@ import ReactFlow, {
   BackgroundVariant,
 } from "reactflow";
 import "reactflow/dist/style.css";
+import "./canvas.css";
 import { Menu, X, MessageSquare } from "lucide-react";
 
 import InfraNode from "./InfraNode";
 import NodePanel from "./NodePanel";
 import Legend from "./Legend";
-import Toolbar from "../layout/Toolbar";
+import CanvasControls, { MIN_ZOOM } from "./CanvasControls";
+import Toolbar, { nodeTemplates, type NodeTemplate } from "../layout/Toolbar";
 import ChatWithInfra from "../chat/ChatWithInfra";
 import GeneratorChat from "../chat/GeneratorChat";
 import AdminLoginModal from "../modals/AdminLoginModal";
@@ -38,7 +41,7 @@ import infraData from "@/data/infrastructure.json";
 import connectionsData from "@/data/connections.json";
 import viewsData from "@/data/views.json";
 import { buildInfraTree } from "@/lib/buildTree";
-import { treeToReactFlow } from "@/lib/treeToFlow";
+import { treeToReactFlow, spaceColumns, type LabNode } from "@/lib/treeToFlow";
 import { toMermaidDiagram } from "@/lib/mermaidExport";
 import { InfraItem, CrossConnection } from "@/lib/infraTypes";
 import {
@@ -51,14 +54,7 @@ import {
   deleteLayout,
   SavedLayout,
 } from "@/lib/layoutStorage";
-import { applyView, ViewConfig, getViewRootNodes } from "@/lib/viewFilter";
-
-type NodeData = {
-  label: string;
-  role: string;
-  color?: string;
-  icon?: React.ReactNode;
-};
+import { applyView, ViewConfig } from "@/lib/viewFilter";
 
 export type BgColor = "slate" | "black" | "white" | "gray";
 export type BgPattern = "none" | "dots" | "lines";
@@ -71,6 +67,11 @@ function DiagramContent() {
   const reactFlowInstance = useReactFlow();
   const [selected, setSelected] = useState<InfraItem | null>(null);
   const [activeView, setActiveView] = useState<string>("full");
+  const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState<NodeTemplate | null>(null);
+  const [canvasVersion, setCanvasVersion] = useState(0);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
   const [layoutMode, setLayoutMode] = useState<"auto" | "manual">("manual");
   const [saveMessage, setSaveMessage] = useState<string>("");
   const [savedLayouts, setSavedLayouts] = useState<SavedLayout[]>([]);
@@ -104,6 +105,30 @@ function DiagramContent() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const userEdgesRef = useRef<Edge[]>([]);
 
+  useEffect(() => {
+    if (!pending) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPending(null);
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [pending]);
+
+  const changeMode = (enabled: boolean) => {
+    setEditing(enabled);
+    setPending(null);
+    if (enabled) setMainView("diagram");
+    else setIsAIGeneratorOpen(false);
+  };
+
+  const pickTemplate = (template: NodeTemplate | null) => {
+    setPending(template);
+    if (template) {
+      setMainView("diagram");
+      setIsSidebarOpen(false);
+    }
+  };
+
   // Check admin status on mount
   useEffect(() => {
     const adminStatus = localStorage.getItem("isAdmin");
@@ -118,76 +143,60 @@ function DiagramContent() {
     if (savedPattern) setBackgroundPattern(savedPattern as BgPattern);
   }, []);
 
-  // Generar nodos y aristas iniciales desde el JSON
-  const tree = buildInfraTree(currentTopology);
-  const initialFlowData = treeToReactFlow(tree, currentConnections);
+  const flowData = useMemo(
+    () => treeToReactFlow(buildInfraTree(currentTopology), currentConnections),
+    [currentTopology, currentConnections]
+  );
+  const [allNodes, setAllNodes] = useState<LabNode[]>(flowData.nodes);
+  const [allEdges, setAllEdges, onEdgesChange] = useEdgesState(flowData.edges);
 
-  // Mantener todos los nodos y edges originales
-  const [allNodes, setAllNodes] = useState<Node[]>(initialFlowData.nodes);
-  const [allEdges, setAllEdges] = useState<Edge[]>(initialFlowData.edges);
+  // Filters change what is drawn, never the underlying positions.
+  const { nodes, edges } = useMemo(() => applyView(
+    allNodes, allEdges, (viewsData as Record<string, ViewConfig>)[activeView]
+  ), [allNodes, allEdges, activeView]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialFlowData.nodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlowData.edges);
-
-  // Sincronizar nodos y edges cuando cambia la topología
-  useEffect(() => {
-    const tree = buildInfraTree(currentTopology);
-    const flowData = treeToReactFlow(tree, currentConnections);
-    
-    // Preservar posiciones de nodos existentes
-    const updatedNodes = flowData.nodes.map(newNode => {
-      const existingNode = allNodes.find(n => n.id === newNode.id);
-      return existingNode 
-        ? { ...newNode, position: existingNode.position }
-        : newNode;
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    const updates = editing ? changes : changes.filter(change => change.type === "dimensions");
+    if (!updates.length) return;
+    setAllNodes(previous => {
+      const moved = new Set(updates.flatMap(change =>
+        change.type === "position" && change.position ? [change.id] : []
+      ));
+      const updated = applyNodeChanges(updates, previous).map(node =>
+        moved.has(node.id) ? { ...node, column: undefined } : node
+      );
+      return updates.some(change => change.type === "dimensions")
+        ? spaceColumns(updated)
+        : updated;
     });
-    
-    // Combinar edges de la topología con edges creados manualmente
-    const combinedEdges = [...flowData.edges, ...userEdgesRef.current];
-    
-    setAllNodes(updatedNodes);
-    setAllEdges(combinedEdges);
-    setNodes(updatedNodes);
-    setEdges(combinedEdges);
-  }, [currentTopology, currentConnections, setNodes, setEdges]);
+  }, [editing]);
 
-  // Cargar layout guardado al montar
   useEffect(() => {
-    const layouts = getSavedLayouts();
-    setSavedLayouts(layouts);
+    setAllNodes(previous => {
+      const byId = new Map(previous.map(node => [node.id, node]));
+      return spaceColumns(flowData.nodes.map(node => {
+        const existing = byId.get(node.id);
+        if (!existing) return node;
+        const { width, height, position, column, centerOnMeasure } = existing;
+        return column === undefined
+          ? { ...node, width, height, position, column, centerOnMeasure }
+          : { ...node, width, height };
+      }));
+    });
+    setAllEdges([...flowData.edges, ...userEdgesRef.current]);
+  }, [flowData, setAllEdges]);
 
-    // Cargar el layout más reciente si existe
+  useEffect(() => {
+    setSavedLayouts(getSavedLayouts());
     const lastLayout = loadLastLayout();
-    if (lastLayout) {
-      const nodesWithLayout = applyLayout(allNodes, lastLayout);
-      setAllNodes(nodesWithLayout);
-      setNodes(nodesWithLayout);
-      setLayoutMode("manual");
-    }
+    if (lastLayout) setAllNodes(previous => applyLayout(previous, lastLayout));
   }, []);
 
-  // Aplicar filtro de vista cuando cambia
-  useEffect(() => {
-    const views = viewsData as Record<string, ViewConfig>;
-    const viewConfig = views[activeView];
-
-    if (viewConfig) {
-      const { nodes: filteredNodes, edges: filteredEdges } = applyView(
-        allNodes,
-        allEdges,
-        viewConfig
-      );
-      setNodes(filteredNodes);
-      setEdges(filteredEdges);
-    }
-  }, [activeView, allNodes, allEdges, setNodes, setEdges]);
-
-  // Guardar layout
   // Toggle sidebar en móviles
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
   // Manejar selección de nodo (abrir panel en móvil)
-  const handleNodeClick = useCallback((_: any, node: Node) => {
+  const handleNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
     const nodeData = currentTopology.find((item) => item.id === node.id);
     if (nodeData) {
       setSelected(nodeData);
@@ -230,13 +239,12 @@ function DiagramContent() {
       if (layoutData) {
         const nodesWithLayout = applyLayout(allNodes, layoutData);
         setAllNodes(nodesWithLayout);
-        setNodes(nodesWithLayout);
         setLayoutMode("manual");
         setSaveMessage("✓ Layout loaded");
         setTimeout(() => setSaveMessage(""), 2000);
       }
     },
-    [allNodes, setNodes]
+    [allNodes]
   );
 
   // Eliminar un layout
@@ -250,6 +258,11 @@ function DiagramContent() {
 
   // Reset a layout automático
   const handleReset = useCallback(() => {
+    setPending(null);
+    setSelected(null);
+    setIsPanelOpen(false);
+    setCanvasVersion(version => version + 1);
+    userEdgesRef.current = [];
     clearAllLayouts();
     setSavedLayouts([]);
     // Resetear topología a la original
@@ -259,17 +272,16 @@ function DiagramContent() {
     const flowData = treeToReactFlow(tree, connectionsData as CrossConnection[]);
     setAllNodes(flowData.nodes);
     setAllEdges(flowData.edges);
-    setNodes(flowData.nodes);
-    setEdges(flowData.edges);
     setActiveView("full");
     setLayoutMode("auto");
     setIsCustomMode(false); // Salir del modo custom
     setSaveMessage("✓ All layouts cleared");
     setTimeout(() => setSaveMessage(""), 2000);
-  }, [setNodes, setEdges]);
+  }, [setAllEdges]);
 
   // New Canvas - Crear canvas vacío para que visitantes experimenten
   const handleNewCanvas = useCallback(() => {
+    setPending(null);
     setConfirmDialog({
       isOpen: true,
       title: "Start New Canvas?",
@@ -277,18 +289,21 @@ function DiagramContent() {
       onConfirm: () => {
         userEdgesRef.current = [];
         setIsCustomMode(true);
+        setSelected(null);
+        setIsPanelOpen(false);
+        setMainView("diagram");
+        setLayoutMode("manual");
+        setCurrentConnections([]);
+        reactFlowInstance.setViewport({ x: 0, y: 0, zoom: 1 });
         setCurrentTopology([]);
         setAllNodes([]);
         setAllEdges([]);
-        setNodes([]);
-        setEdges([]);
         setActiveView("full");
-        setSaveMessage("✓ New canvas created - Add nodes to start");
-        setTimeout(() => setSaveMessage(""), 3000);
+        setSaveMessage("");
         setConfirmDialog({ isOpen: false, title: "", message: "", onConfirm: () => {} });
       },
     });
-  }, [setNodes, setEdges]);
+  }, [reactFlowInstance, setAllEdges]);
 
   // Reset Diagram - Volver al diagrama original desde custom mode
   const handleResetDiagram = useCallback(() => {
@@ -298,6 +313,10 @@ function DiagramContent() {
       message: "This will discard your custom changes and restore the original lab structure.",
       onConfirm: () => {
         userEdgesRef.current = [];
+        setPending(null);
+        setSelected(null);
+        setIsPanelOpen(false);
+        setCanvasVersion(version => version + 1);
         setIsCustomMode(false);
         setCurrentTopology([...infraData]);
         setCurrentConnections([...connectionsData] as CrossConnection[]);
@@ -305,70 +324,59 @@ function DiagramContent() {
         const flowData = treeToReactFlow(tree, connectionsData as CrossConnection[]);
         setAllNodes(flowData.nodes);
         setAllEdges(flowData.edges);
-        setNodes(flowData.nodes);
-        setEdges(flowData.edges);
         setActiveView("full");
         setSaveMessage("✓ Original diagram restored");
         setTimeout(() => setSaveMessage(""), 2000);
         setConfirmDialog({ isOpen: false, title: "", message: "", onConfirm: () => {} });
       },
     });
-  }, [setNodes, setEdges]);
+  }, [setAllEdges]);
 
   // Cambiar vista
   const handleViewChange = useCallback(
     (viewId: string) => {
+      setPending(null);
       setActiveView(viewId);
+      setIsSidebarOpen(false);
     },
     []
   );
 
-  // Cambiar modo de layout
-  const handleLayoutModeChange = useCallback(
-    (mode: "auto" | "manual") => {
-      setLayoutMode(mode);
-      if (mode === "auto") {
-        clearAllLayouts();
-        setSavedLayouts([]);
-        // Resetear topología a la original
-        setCurrentTopology([...infraData]);
-        setCurrentConnections([...connectionsData] as CrossConnection[]);
-        const tree = buildInfraTree(infraData);
-        const flowData = treeToReactFlow(tree, connectionsData as CrossConnection[]);
-        setAllNodes(flowData.nodes);
-        setAllEdges(flowData.edges);
-        setNodes(flowData.nodes);
-      }
-    },
-    [setNodes]
-  );
-
-  // Controles de zoom
-  const handleZoomIn = useCallback(() => {
-    reactFlowInstance.zoomIn({ duration: 300 });
-  }, [reactFlowInstance]);
-
-  const handleZoomOut = useCallback(() => {
-    reactFlowInstance.zoomOut({ duration: 300 });
-  }, [reactFlowInstance]);
-
-  const handleFitView = useCallback(() => {
-    reactFlowInstance.fitView({ duration: 500, padding: 0.2 });
-  }, [reactFlowInstance]);
+  // Reflow the current diagram without replacing it with the original lab.
+  const handleLayoutModeChange = (mode: "auto" | "manual") => {
+    setLayoutMode(mode);
+    if (mode === "auto") {
+      const sizes = new Map(allNodes.map(node => [node.id, node]));
+      setAllNodes(spaceColumns(flowData.nodes.map(node => ({
+        ...node, width: sizes.get(node.id)?.width, height: sizes.get(node.id)?.height,
+      }))));
+      setCanvasVersion(version => version + 1);
+    }
+  };
 
   // Búsqueda de nodos
   const handleSearch = useCallback((query: string) => {
     const lowerQuery = query.toLowerCase();
-    const foundNode = nodes.find(node => 
+    const foundNode = nodes.find(node => node.id === query) ?? nodes.find(node =>
       node.data.label?.toLowerCase().includes(lowerQuery) ||
       node.id.toLowerCase().includes(lowerQuery)
     );
 
     if (foundNode) {
-      // Zoom hacia el nodo
-      reactFlowInstance.setCenter(foundNode.position.x + 100, foundNode.position.y + 50, {
-        zoom: 1.5,
-        duration: 800,
+      setPending(null);
+      setMainView("diagram");
+      setIsSidebarOpen(false);
+      // Wait for the details panel to claim its share of the canvas before centering.
+      requestAnimationFrame(() => {
+        const canvas = canvasRef.current;
+        if (!canvas?.clientWidth) return;
+        const cardWidth = foundNode.width ?? 200;
+        const zoom = Math.max(MIN_ZOOM, Math.min(1.5, (canvas.clientWidth - 40) / cardWidth));
+        reactFlowInstance.setViewport({
+          x: canvas.clientWidth / 2 - (foundNode.position.x + cardWidth / 2) * zoom,
+          y: canvas.clientHeight / 2 - (foundNode.position.y + (foundNode.height ?? 100) / 2) * zoom,
+          zoom,
+        }, { duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350 });
       });
 
       // Seleccionar el nodo en el panel
@@ -407,6 +415,7 @@ function DiagramContent() {
 
   // Add node
   const handleAddNode = useCallback(() => {
+    setPending(null);
     setEditorMode("add");
     setNodeToEdit(undefined);
     setIsNodeEditorOpen(true);
@@ -423,49 +432,45 @@ function DiagramContent() {
       animated: false,
     };
     userEdgesRef.current = [...userEdgesRef.current, newEdge];
-    setEdges((prev) => addEdge(newEdge, prev));
     setAllEdges((prev) => addEdge(newEdge, prev));
-  }, [setEdges]);
+  }, [setAllEdges]);
 
-  // Handle node drop from palette
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      
-      const templateData = event.dataTransfer.getData("application/reactflow");
-      if (!templateData) return;
-      
-      const template = JSON.parse(templateData);
-      const reactFlowBounds = event.currentTarget.getBoundingClientRect();
-      const position = reactFlowInstance.project({
-        x: event.clientX - reactFlowBounds.left,
-        y: event.clientY - reactFlowBounds.top,
-      });
+  // Both input paths use client coordinates. React Flow accounts for the sidebar, pan and zoom.
+  const placeNode = (template: NodeTemplate, point: { clientX: number; clientY: number }) => {
+    if (!editing || mainView !== "diagram") return;
+    const position = reactFlowInstance.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+    const names = new Set(currentTopology.map(item => item.name));
+    let number = 1;
+    while (names.has(template.name + " " + number)) number++;
+    const item: InfraItem = {
+      id: template.id + "-" + Date.now(),
+      name: template.name + " " + number,
+      type: template.type,
+      iconColor: template.color,
+    };
+    const node = treeToReactFlow(buildInfraTree([item]), []).nodes[0];
+    setPending(null);
+    setLayoutMode("manual");
+    setActiveView("full");
+    setAllNodes(previous => [
+      ...previous,
+      { ...node, column: undefined, position, centerOnMeasure: true },
+    ]);
+    setCurrentTopology(previous => [...previous, item]);
+  };
 
-      // Generate unique ID
-      const timestamp = Date.now();
-      const nodeId = `${template.id}-${timestamp}`;
-      
-      // Create node directly with default values
-      const newNode: InfraItem = {
-        id: nodeId,
-        name: `${template.name} ${timestamp}`,
-        type: template.type,
-      };
-      
-      // Add to topology immediately
-      setCurrentTopology(prev => [...prev, newNode]);
-      
-      setSaveMessage(`✓ ${template.name} added - Click to edit`);
-      setTimeout(() => setSaveMessage(""), 3000);
-    },
-    [reactFlowInstance]
-  );
-
-  const onDragOver = useCallback((event: React.DragEvent) => {
+  const onDrop = (event: React.DragEvent) => {
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-  }, []);
+    const id = event.dataTransfer.getData("application/reactflow");
+    const template = nodeTemplates.find(candidate => candidate.id === id);
+    if (template) placeNode(template, event);
+  };
+
+  const onDragOver = (event: React.DragEvent) => {
+    if (!event.dataTransfer.types.includes("application/reactflow")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
 
   // Edit node (from panel)
   const handleEditNode = useCallback((node: InfraItem) => {
@@ -485,6 +490,7 @@ function DiagramContent() {
         return prev.map(n => n.id === node.id ? node : n);
       }
     });
+    if (editorMode === "edit") setSelected(node);
     setSaveMessage(`✓ Node ${editorMode === "add" ? "added" : "updated"}`);
     setTimeout(() => setSaveMessage(""), 2000);
   }, [editorMode]);
@@ -622,7 +628,7 @@ function DiagramContent() {
       } else {
         alert("Invalid JSON format: must be an array");
       }
-    } catch (error) {
+    } catch {
       alert("Error reading from clipboard or parsing JSON");
     }
   }, []);
@@ -660,7 +666,7 @@ function DiagramContent() {
         } else {
           alert("Invalid JSON format: must be an array");
         }
-      } catch (error) {
+      } catch {
         alert("Error parsing JSON file");
       }
     };
@@ -788,7 +794,8 @@ function DiagramContent() {
       {/* Bot\u00f3n hamburger para m\u00f3viles */}
       <button
         onClick={toggleSidebar}
-        className="lg:hidden fixed top-20 left-4 z-50 p-2 rounded-lg backdrop-blur-xl bg-slate-900/70 border border-slate-800 text-slate-300 hover:text-blue-400 transition-colors"
+        aria-expanded={isSidebarOpen}
+        className={`lg:hidden fixed top-20 ${isSidebarOpen ? "left-[16.5rem] md:left-[18.5rem]" : "left-3"} z-50 p-2.5 rounded-lg backdrop-blur-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-blue-400 transition-colors`}
         aria-label="Toggle menu"
       >
         {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
@@ -808,9 +815,15 @@ function DiagramContent() {
         inset-y-0 left-0
         z-40 lg:z-auto
         transform lg:transform-none transition-transform duration-300
-        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible lg:translate-x-0'}
       `}>
         <Toolbar
+          editing={editing}
+          onEditingChange={changeMode}
+          nodes={nodes}
+          selectedId={selected?.id}
+          pendingId={pending?.id}
+          onPick={pickTemplate}
           activeView={activeView}
           onViewChange={handleViewChange}
           onSave={handleSave}
@@ -820,9 +833,6 @@ function DiagramContent() {
           savedLayouts={savedLayouts}
           onLoadLayout={handleLoadLayout}
           onDeleteLayout={handleDeleteLayout}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onFitView={handleFitView}
           onSearch={handleSearch}
           isAdmin={isAdmin}
           onAdminLogin={handleAdminLogin}
@@ -849,31 +859,47 @@ function DiagramContent() {
       </div>
 
       {/* ===== DIAGRAM AREA ===== */}
-      <div className={`flex-1 relative overflow-hidden ${
+      <div className={`@container flex-1 min-w-0 relative overflow-hidden ${
         backgroundColor === 'slate' ? 'bg-slate-950' :
         backgroundColor === 'black' ? 'bg-black' :
         backgroundColor === 'white' ? 'bg-white' :
         'bg-slate-500'
       }`}>
         {/* View mode toggle - always visible, floating at top-center */}
-        <ViewModeToggle value={mainView} onChange={setMainView} />
+        <ViewModeToggle value={mainView} onChange={view => { setPending(null); setMainView(view); }} />
 
         {/* React Flow canvas - kept mounted to preserve positions, hidden when inactive */}
-        <div className={`absolute inset-0 ${mainView !== "diagram" ? "hidden" : ""}`}>
+        <div
+          className={`lab-canvas absolute inset-0 ${mainView !== "diagram" ? "hidden" : ""}`}
+          ref={canvasRef}
+          data-mode={editing ? "edit" : "explore"}
+          data-placing={pending ? "true" : undefined}
+          onPointerMove={event => {
+            const el = preview.current;
+            if (!el || event.pointerType === "touch") return;
+            const box = event.currentTarget.getBoundingClientRect();
+            el.style.transform = `translate(${event.clientX - box.left + 14}px, ${event.clientY - box.top + 14}px)`;
+          }}
+          onPointerLeave={() => { if (preview.current) preview.current.style.transform = "translate(-200%, -200%)"; }}
+        >
           <ReactFlow
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            nodesDraggable={layoutMode === "manual"}
-            onNodeClick={handleNodeClick}
-            onDrop={onDrop}
-            onDragOver={onDragOver}
-            onConnect={onConnect}
+            onEdgesChange={editing ? onEdgesChange : undefined}
+            nodesDraggable={editing && !pending && layoutMode === "manual"}
+            nodesConnectable={editing && !pending}
+            edgesUpdatable={editing && !pending}
+            elementsSelectable={editing && !pending}
+            onPaneClick={pending ? event => placeNode(pending, event) : undefined}
+            onNodeClick={pending ? undefined : handleNodeClick}
+            onDrop={editing ? onDrop : undefined}
+            onDragOver={editing ? onDragOver : undefined}
+            onConnect={editing && !pending ? onConnect : undefined}
             connectionMode={ConnectionMode.Loose}
-            deleteKeyCode="Delete"
-            fitView
+            deleteKeyCode={editing && !pending ? "Delete" : null}
+            minZoom={MIN_ZOOM}
           >
             <MiniMap
               nodeStrokeWidth={2}
@@ -892,12 +918,30 @@ function DiagramContent() {
               color={backgroundPattern === "none" ? "transparent" : (backgroundColor === 'white' ? '#cbd5e1' : '#1e293b')}
             />
           </ReactFlow>
-          <Legend />
+          {nodes.length > 0 && <Legend />}
+          {pending && (
+            <>
+              <div ref={preview} className="pointer-events-none absolute top-0 left-0 z-30 flex items-center gap-2 rounded-lg border border-blue-400 bg-slate-900 px-3 py-2 text-sm text-slate-100 shadow-xl" style={{ transform: "translate(-200%, -200%)" }} aria-hidden="true">
+                <span style={{ color: pending.color }}>{pending.icon}</span>{pending.name}
+              </div>
+              <div role="status" className="absolute top-20 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 whitespace-nowrap rounded-xl bg-slate-900 border border-blue-400/50 pl-3 pr-1 text-sm text-blue-200">
+                Place {pending.name} on the map
+                <button aria-label="Cancel placement" title="Cancel (Esc)" className="p-3 hover:text-white" onClick={() => setPending(null)}><X size={16} /></button>
+              </div>
+            </>
+          )}
+          {!pending && nodes.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-slate-400">
+              <p className="text-lg font-semibold text-slate-200">{activeView === "full" ? "Empty canvas" : "No nodes in this filter"}</p>
+              {editing && <p className="text-sm">Choose a device from the node palette.</p>}
+            </div>
+          )}
+          <CanvasControls key={canvasVersion} filter={activeView} nodes={nodes} active={mainView === "diagram"} />
         </div>
 
         {/* Hardware Table */}
         {mainView === "hardware" && (
-          <div className={`absolute inset-0 overflow-auto ${
+          <div className={`absolute inset-0 overflow-auto pb-16 ${
             backgroundColor === 'slate' ? 'bg-slate-950' :
             backgroundColor === 'black' ? 'bg-black' :
             backgroundColor === 'white' ? 'bg-white' :
@@ -909,7 +953,7 @@ function DiagramContent() {
 
         {/* Services Table */}
         {mainView === "services" && (
-          <div className={`absolute inset-0 overflow-auto ${
+          <div className={`absolute inset-0 overflow-auto pb-16 ${
             backgroundColor === 'slate' ? 'bg-slate-950' :
             backgroundColor === 'black' ? 'bg-black' :
             backgroundColor === 'white' ? 'bg-white' :
@@ -921,13 +965,13 @@ function DiagramContent() {
 
         {/* Chat flotante - posicionado al lado del MiniMap */}
         {/* Q&A Chat only visible when Generator is not active */}
-        <div className="absolute bottom-4 left-4 z-40">
+        <div className="absolute bottom-5 left-2 @min-[45rem]:left-4 z-30">
           {isChatVisible && !isAIGeneratorOpen ? (
             <div className="flex flex-col gap-2">
               <ChatWithInfra infrastructureData={currentTopology} />
               <button
                 onClick={() => setIsChatVisible(false)}
-                className="self-start px-3 py-2 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
+                className="self-start p-3 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
                 title="Ocultar chat"
                 aria-label="Ocultar chat"
               >
@@ -938,18 +982,12 @@ function DiagramContent() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setIsChatVisible(true)}
-                className="px-3 py-2 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
+                className="p-3 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
                 title="Mostrar chat"
                 aria-label="Mostrar chat"
               >
                 <MessageSquare size={18} />
               </button>
-              <div className="px-4 py-2 bg-gradient-to-br from-blue-600/10 via-purple-600/10 to-slate-900/95 backdrop-blur-xl rounded-xl border border-blue-500/20 shadow-xl">
-                <div className="flex flex-col">
-                  <span className="text-sm font-bold text-slate-200">¡Hola! 👋</span>
-                  <span className="text-xs text-slate-400">Pregúntame sobre la infraestructura</span>
-                </div>
-              </div>
             </div>
           ) : null}
           
@@ -990,14 +1028,15 @@ function DiagramContent() {
             transform md:transform-none transition-transform duration-300
             ${isPanelOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}
           `}>
-            <NodePanel 
+            <NodePanel
+              key={selected.id}
               node={selected} 
               onClose={() => {
                 setSelected(null);
                 setIsPanelOpen(false);
               }}
-              onEdit={handleEditNode}
-              onDelete={handleDeleteNode}
+              onEdit={editing ? handleEditNode : undefined}
+              onDelete={editing ? handleDeleteNode : undefined}
             />
           </div>
         </>

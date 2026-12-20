@@ -1,6 +1,7 @@
-import { Handle, Position } from "reactflow";
+import { Handle, Position, useStore } from "reactflow";
 
 type Props = {
+  isConnectable: boolean;
   data: {
     label: string;
     role?: string;
@@ -17,10 +18,10 @@ type Props = {
 // ESTILOS DE STATUS
 // ================================
 const statusStyles = {
-  up: "border-emerald-500/50 shadow-emerald-500/20",
-  down: "border-red-500/50 shadow-red-500/20",
+  up: "border-emerald-500/55",
+  down: "border-red-500/70",
   unknown: "border-slate-700/50",
-  off: "border-slate-600/30 shadow-slate-600/10",
+  off: "border-slate-500/60",
 };
 
 // Helper para convertir hex a rgba
@@ -31,7 +32,8 @@ const hexToRgba = (hex: string, alpha: number) => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
-export default function InfraNode({ data }: Props) {
+export default function InfraNode({ data, isConnectable }: Props) {
+  const compact = useStore(state => state.transform[2] < 0.65);
   const status = data.status || "unknown";
   const iconColor = data.color || "#60a5fa";
   
@@ -56,13 +58,14 @@ export default function InfraNode({ data }: Props) {
     <div
       className={`
         relative
-        backdrop-blur-xl bg-slate-900/70 
-        rounded-2xl border shadow-lg
-        transition-all hover:shadow-2xl hover:-translate-y-1
+        bg-slate-900 rounded-xl border shadow-sm
+        transition-colors hover:bg-slate-800 hover:border-blue-400
         ${statusStyles[status]}
         ${status === "down" ? "opacity-90" : ""}
-        ${status === "off" ? "opacity-50 grayscale" : ""}
+        ${status === "off" ? "opacity-75 grayscale" : ""}
       `}
+      title={compact ? [data.label, showAlert ? alertMessage : data.role, accessText].filter(Boolean).join(" · ") : undefined}
+      data-compact={compact || undefined}
       style={{
         minWidth: 200,
       }}
@@ -72,8 +75,7 @@ export default function InfraNode({ data }: Props) {
         className="
           flex items-center gap-3
           px-4 py-3
-          cursor-grab
-          active:cursor-grabbing
+          lab-node-body
           select-none
         "
       >
@@ -90,7 +92,7 @@ export default function InfraNode({ data }: Props) {
           </div>
         )}
 
-        <div className="flex-1 min-w-0">
+        <div className="lab-node-copy flex-1 min-w-0">
           <div className="text-sm font-bold leading-tight text-slate-100">
             {data.label}
           </div>
@@ -115,12 +117,18 @@ export default function InfraNode({ data }: Props) {
         </div>
       </div>
 
+      {compact && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[62px] right-2 flex items-center">
+          <span className="line-clamp-2 break-words text-[22px] font-semibold leading-[1.08] tracking-tight text-slate-100">{data.label}</span>
+        </div>
+      )}
+
       {/* ===== STATUS INDICATOR ===== */}
       <div
         className={`
           absolute -top-1 -right-1
           w-3 h-3 rounded-full
-          ${status === "up" ? "bg-emerald-400 animate-pulse" : ""}
+          ${status === "up" ? "bg-emerald-400" : ""}
           ${status === "down" ? "bg-red-500" : ""}
           ${status === "unknown" ? "bg-slate-500" : ""}
           ${status === "off" ? "bg-slate-600" : ""}
@@ -137,12 +145,14 @@ export default function InfraNode({ data }: Props) {
 
       {/* ===== CONNECTION POINTS ===== */}
       <Handle
+        isConnectable={isConnectable}
         id="in"
         type="target"
         position={Position.Top}
         className="w-2 h-2 bg-slate-400 border-none"
       />
       <Handle
+        isConnectable={isConnectable}
         id="out"
         type="source"
         position={Position.Bottom}

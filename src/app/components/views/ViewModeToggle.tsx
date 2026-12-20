@@ -21,9 +21,12 @@ export default function ViewModeToggle({ value, onChange }: Props) {
       {tabs.map(({ id, label, Icon }) => (
         <button
           key={id}
+          aria-label={label}
+          aria-pressed={value === id}
+          title={label}
           onClick={() => onChange(id)}
           className={`
-            flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all
+            flex min-h-10 min-w-11 justify-center items-center gap-1.5 px-3 py-1.5 focus-visible:outline-cyan-300 rounded-full text-sm font-medium transition-all
             ${value === id
               ? "bg-slate-600 text-white shadow-sm"
               : "text-slate-400 hover:text-white"
@@ -31,7 +34,7 @@ export default function ViewModeToggle({ value, onChange }: Props) {
           `}
         >
           <Icon size={14} />
-          <span className="hidden sm:inline">{label}</span>
+          <span className="hidden @min-[32rem]:inline">{label}</span>
         </button>
       ))}
     </div>
