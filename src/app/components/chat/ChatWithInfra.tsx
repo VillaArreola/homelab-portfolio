@@ -19,10 +19,11 @@ interface Message {
 }
 
 interface ChatWithInfraProps {
+  open: boolean;
   infrastructureData: InfraItem[];
 }
 
-export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps) {
+export default function ChatWithInfra({ infrastructureData, open }: ChatWithInfraProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -30,8 +31,14 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
   const [isCollapsed, setIsCollapsed] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open && !isCollapsed) inputRef.current?.focus({ preventScroll: true });
+  }, [open, isCollapsed]);
+
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "nearest" });
   };
 
   useEffect(() => {
@@ -156,7 +163,7 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
   };
 
   return (
-    <div className="w-[min(380px,calc(100cqw-1.5rem))] bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 shadow-2xl rounded-2xl flex flex-col">
+    <div lang="es" className="w-[min(380px,calc(100cqw-1.5rem))] bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 shadow-2xl rounded-2xl flex flex-col">
       {/* Header con toggle */}
       <div 
         className="flex items-center justify-between px-3 py-2 border-b border-slate-700/50 rounded-t-2xl bg-gradient-to-r from-blue-600/10 to-purple-600/10 cursor-pointer"
@@ -175,6 +182,7 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
         <button
           className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all"
           title={isCollapsed ? "Expandir" : "Colapsar"}
+          aria-expanded={!isCollapsed}
           aria-label={isCollapsed ? "Expandir" : "Colapsar"}
         >
           {isCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -276,6 +284,8 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
           <div className="p-2.5 border-t border-slate-700/50 bg-slate-900/50 rounded-b-2xl">
             <div className="flex gap-1.5">
               <input
+                ref={inputRef}
+                aria-label="Pregunta sobre la infraestructura"
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -283,9 +293,9 @@ export default function ChatWithInfra({ infrastructureData }: ChatWithInfraProps
                 placeholder="Pregunta algo..."
                 disabled={isLoading}
                 className="
-                  flex-1 bg-slate-800/50 border border-slate-700/50 rounded-lg px-2.5 py-1.5
-                  text-xs text-slate-200 placeholder-slate-500
-                  focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20
+                  min-h-11 min-w-0 flex-1 bg-slate-800/50 border border-slate-600 rounded-lg px-2.5 py-1.5
+                  text-base text-slate-200 placeholder-slate-400
+                  focus:outline-cyan-300 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20
                   disabled:opacity-50 disabled:cursor-not-allowed
                   transition-all
                 "

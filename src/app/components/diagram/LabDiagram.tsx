@@ -20,11 +20,11 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import "./canvas.css";
-import { Menu, X, MessageSquare } from "lucide-react";
+import { Menu, X, MessageCircleMore } from "lucide-react";
 
 import InfraNode from "./InfraNode";
 import NodePanel from "./NodePanel";
-import Legend from "./Legend";
+import WorkspacePanel from "../layout/WorkspacePanel";
 import CanvasControls, { MIN_ZOOM } from "./CanvasControls";
 import Toolbar, { nodeTemplates, type NodeTemplate } from "../layout/Toolbar";
 import ChatWithInfra from "../chat/ChatWithInfra";
@@ -70,13 +70,13 @@ function DiagramContent() {
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<NodeTemplate | null>(null);
   const [canvasVersion, setCanvasVersion] = useState(0);
+  const chatButton = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const [layoutMode, setLayoutMode] = useState<"auto" | "manual">("manual");
   const [saveMessage, setSaveMessage] = useState<string>("");
   const [savedLayouts, setSavedLayouts] = useState<SavedLayout[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isChatVisible, setIsChatVisible] = useState(false);
   const [isCustomMode, setIsCustomMode] = useState(false);
   const [mainView, setMainView] = useState<MainView>("diagram");
@@ -129,18 +129,16 @@ function DiagramContent() {
     }
   };
 
-  // Check admin status on mount
   useEffect(() => {
-    const adminStatus = localStorage.getItem("isAdmin");
-    setIsAdmin(adminStatus === "true");
-  }, []);
-
-  // Load background preferences from localStorage
-  useEffect(() => {
-    const savedColor = localStorage.getItem("lab-background-color");
-    const savedPattern = localStorage.getItem("lab-background-pattern");
-    if (savedColor) setBackgroundColor(savedColor as BgColor);
-    if (savedPattern) setBackgroundPattern(savedPattern as BgPattern);
+    try {
+      setIsAdmin(localStorage.getItem("isAdmin") === "true");
+      const color = localStorage.getItem("lab-background-color");
+      const pattern = localStorage.getItem("lab-background-pattern");
+      if (color) setBackgroundColor(color as BgColor);
+      if (pattern) setBackgroundPattern(pattern as BgPattern);
+    } catch {
+      // The workspace is still usable with in-memory preferences.
+    }
   }, []);
 
   const flowData = useMemo(
@@ -192,15 +190,12 @@ function DiagramContent() {
     if (lastLayout) setAllNodes(previous => applyLayout(previous, lastLayout));
   }, []);
 
-  // Toggle sidebar en móviles
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
   // Manejar selección de nodo (abrir panel en móvil)
   const handleNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
     const nodeData = currentTopology.find((item) => item.id === node.id);
     if (nodeData) {
       setSelected(nodeData);
-      setIsPanelOpen(true);
     }
   }, [currentTopology]);
 
@@ -213,7 +208,11 @@ function DiagramContent() {
   // Handle row click in table views
   const handleTableNodeSelect = useCallback((item: InfraItem) => {
     setSelected(item);
-    setIsPanelOpen(true);
+  }, []);
+
+  const storageError = useCallback(() => {
+    setSaveMessage("Browser storage unavailable. Changes were not saved.");
+    setTimeout(() => setSaveMessage(""), 3500);
   }, []);
 
   const handleSave = useCallback(() => {
@@ -225,12 +224,15 @@ function DiagramContent() {
       return;
     }
     
-    const newLayout = saveLayout(nodes);
-    const updatedLayouts = getSavedLayouts();
-    setSavedLayouts(updatedLayouts);
-    setSaveMessage(`✓ ${newLayout.name} saved`);
-    setTimeout(() => setSaveMessage(""), 2000);
-  }, [nodes, isAdmin]);
+    try {
+      const newLayout = saveLayout(nodes);
+      setSavedLayouts(getSavedLayouts());
+      setSaveMessage(`✓ ${newLayout.name} saved`);
+      setTimeout(() => setSaveMessage(""), 2000);
+    } catch {
+      storageError();
+    }
+  }, [nodes, isAdmin, storageError]);
 
   // Cargar un layout específico
   const handleLoadLayout = useCallback(
@@ -249,21 +251,22 @@ function DiagramContent() {
 
   // Eliminar un layout
   const handleDeleteLayout = useCallback((layoutId: string) => {
-    deleteLayout(layoutId);
+    try { deleteLayout(layoutId); } catch { return storageError(); }
     const layouts = getSavedLayouts();
     setSavedLayouts(layouts);
     setSaveMessage("✓ Layout deleted");
     setTimeout(() => setSaveMessage(""), 2000);
-  }, []);
+  }, [storageError]);
 
   // Reset a layout automático
-  const handleReset = useCallback(() => {
+  const resetAll = useCallback(() => {
+    setConfirmDialog(previous => ({ ...previous, isOpen: false }));
+    setIsSidebarOpen(false);
+    try { clearAllLayouts(); } catch { return storageError(); }
     setPending(null);
     setSelected(null);
-    setIsPanelOpen(false);
     setCanvasVersion(version => version + 1);
     userEdgesRef.current = [];
-    clearAllLayouts();
     setSavedLayouts([]);
     // Resetear topología a la original
     setCurrentTopology([...infraData]);
@@ -277,7 +280,16 @@ function DiagramContent() {
     setIsCustomMode(false); // Salir del modo custom
     setSaveMessage("✓ All layouts cleared");
     setTimeout(() => setSaveMessage(""), 2000);
-  }, [setAllEdges]);
+  }, [setAllEdges, storageError]);
+
+  function handleReset() {
+    setConfirmDialog({
+      isOpen: true,
+      title: "Reset all layouts?",
+      message: "This deletes every saved layout in this browser and replaces your current diagram with the original lab.",
+      onConfirm: resetAll,
+    });
+  }
 
   // New Canvas - Crear canvas vacío para que visitantes experimenten
   const handleNewCanvas = useCallback(() => {
@@ -287,10 +299,10 @@ function DiagramContent() {
       title: "Start New Canvas?",
       message: "This will clear the current diagram and let you create your own. You can restore the original anytime.",
       onConfirm: () => {
+        setIsSidebarOpen(false);
         userEdgesRef.current = [];
         setIsCustomMode(true);
         setSelected(null);
-        setIsPanelOpen(false);
         setMainView("diagram");
         setLayoutMode("manual");
         setCurrentConnections([]);
@@ -312,10 +324,10 @@ function DiagramContent() {
       title: "Restore Original Diagram?",
       message: "This will discard your custom changes and restore the original lab structure.",
       onConfirm: () => {
+        setIsSidebarOpen(false);
         userEdgesRef.current = [];
         setPending(null);
         setSelected(null);
-        setIsPanelOpen(false);
         setCanvasVersion(version => version + 1);
         setIsCustomMode(false);
         setCurrentTopology([...infraData]);
@@ -336,6 +348,7 @@ function DiagramContent() {
   const handleViewChange = useCallback(
     (viewId: string) => {
       setPending(null);
+      setSelected(null);
       setActiveView(viewId);
       setIsSidebarOpen(false);
     },
@@ -383,7 +396,6 @@ function DiagramContent() {
       const nodeData = currentTopology.find((item) => item.id === foundNode.id);
       if (nodeData) {
         setSelected(nodeData);
-        setIsPanelOpen(true);
       }
     }
   }, [nodes, reactFlowInstance, currentTopology]);
@@ -391,13 +403,13 @@ function DiagramContent() {
   // Background controls
   const handleBackgroundColorChange = useCallback((color: BgColor) => {
     setBackgroundColor(color);
-    localStorage.setItem("lab-background-color", color);
-  }, []);
+    try { localStorage.setItem("lab-background-color", color); } catch { storageError(); }
+  }, [storageError]);
 
   const handleBackgroundPatternChange = useCallback((pattern: BgPattern) => {
     setBackgroundPattern(pattern);
-    localStorage.setItem("lab-background-pattern", pattern);
-  }, []);
+    try { localStorage.setItem("lab-background-pattern", pattern); } catch { storageError(); }
+  }, [storageError]);
 
   // ===== NODE EDITOR FUNCTIONS =====
   
@@ -501,7 +513,6 @@ function DiagramContent() {
     
     setCurrentTopology(prev => prev.filter(n => n.id !== nodeId));
     setSelected(null);
-    setIsPanelOpen(false);
     setSaveMessage("✓ Node deleted");
     setTimeout(() => setSaveMessage(""), 2000);
   }, []);
@@ -622,6 +633,7 @@ function DiagramContent() {
       const text = await navigator.clipboard.readText();
       const json = JSON.parse(text);
       if (Array.isArray(json)) {
+        setSelected(null);
         setCurrentTopology(json);
         setSaveMessage("✓ Topology pasted from clipboard");
         setTimeout(() => setSaveMessage(""), 2000);
@@ -636,6 +648,7 @@ function DiagramContent() {
   const handleImportMermaid = useCallback((items: InfraItem[]) => {
     userEdgesRef.current = [];
     setIsCustomMode(true);
+    setSelected(null);
     setCurrentTopology(items);
     setActiveView("full");
     setSaveMessage(`✓ ${items.length} nodos importados desde Mermaid`);
@@ -644,6 +657,7 @@ function DiagramContent() {
 
   // Import generated topology from AI
   const handleImportGenerated = useCallback((items: InfraItem[]) => {
+    setSelected(null);
     setCurrentTopology(items); // REPLACEMENT not additive
     setActiveView("full");
     setIsCustomMode(true);
@@ -660,6 +674,7 @@ function DiagramContent() {
       try {
         const json = JSON.parse(event.target?.result as string);
         if (Array.isArray(json)) {
+          setSelected(null);
           setCurrentTopology(json);
           setSaveMessage("✓ Topology imported");
           setTimeout(() => setSaveMessage(""), 2000);
@@ -789,34 +804,15 @@ function DiagramContent() {
     return data;
   }, [isAdmin]);
 
+  const modalOpen = isAdminLoginOpen || isNodeEditorOpen || isMermaidImportOpen ||
+    isAdminDashboardOpen || confirmDialog.isOpen;
+
   return (
-    <div className="h-full flex bg-slate-950">
-      {/* Bot\u00f3n hamburger para m\u00f3viles */}
-      <button
-        onClick={toggleSidebar}
-        aria-expanded={isSidebarOpen}
-        className={`lg:hidden fixed top-20 ${isSidebarOpen ? "left-[16.5rem] md:left-[18.5rem]" : "left-3"} z-50 p-2.5 rounded-lg backdrop-blur-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-blue-400 transition-colors`}
-        aria-label="Toggle menu"
-      >
-        {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
-      </button>
-
-      {/* Overlay para cerrar sidebar en m\u00f3viles */}
-      {isSidebarOpen && (
-        <div
-          className="lg:hidden fixed inset-0 bg-black/50 z-30"
-          onClick={toggleSidebar}
-        />
-      )}
-
-      {/* Sidebar/Toolbar */}
-      <div className={`
-        fixed lg:relative
-        inset-y-0 left-0
-        z-40 lg:z-auto
-        transform lg:transform-none transition-transform duration-300
-        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible lg:translate-x-0'}
-      `}>
+    <div className="lab-workspace h-full flex bg-slate-950">
+      <WorkspacePanel side="tools" label="Lab workspace" open={isSidebarOpen && !modalOpen} onClose={() => setIsSidebarOpen(false)}>
+        {isSidebarOpen && saveMessage && (
+          <div role="status" className="absolute inset-x-2 bottom-2 z-20 rounded-lg bg-slate-800 p-3 text-sm shadow-lg lg:hidden">{saveMessage}</div>
+        )}
         <Toolbar
           editing={editing}
           onEditingChange={changeMode}
@@ -848,7 +844,7 @@ function DiagramContent() {
           onImportTopology={handleImportTopology}
           onPasteJSON={handlePasteJSON}
           onImportMermaid={() => setIsMermaidImportOpen(true)}
-          onGenerateWithAI={() => setIsAIGeneratorOpen(prev => !prev)}
+          onGenerateWithAI={() => { setIsSidebarOpen(false); setIsChatVisible(false); setIsAIGeneratorOpen(prev => !prev); }}
           onSavePermanently={handleSavePermanently}
           onAdminDashboard={() => setIsAdminDashboardOpen(true)}
           backgroundColor={backgroundColor}
@@ -856,190 +852,190 @@ function DiagramContent() {
           backgroundPattern={backgroundPattern}
           onBackgroundPatternChange={handleBackgroundPatternChange}
         />
-      </div>
+      </WorkspacePanel>
 
-      {/* ===== DIAGRAM AREA ===== */}
-      <div className={`@container flex-1 min-w-0 relative overflow-hidden ${
-        backgroundColor === 'slate' ? 'bg-slate-950' :
-        backgroundColor === 'black' ? 'bg-black' :
-        backgroundColor === 'white' ? 'bg-white' :
-        'bg-slate-500'
-      }`}>
-        {/* View mode toggle - always visible, floating at top-center */}
-        <ViewModeToggle value={mainView} onChange={view => { setPending(null); setMainView(view); }} />
-
-        {/* React Flow canvas - kept mounted to preserve positions, hidden when inactive */}
-        <div
-          className={`lab-canvas absolute inset-0 ${mainView !== "diagram" ? "hidden" : ""}`}
-          ref={canvasRef}
-          data-mode={editing ? "edit" : "explore"}
-          data-placing={pending ? "true" : undefined}
-          onPointerMove={event => {
-            const el = preview.current;
-            if (!el || event.pointerType === "touch") return;
-            const box = event.currentTarget.getBoundingClientRect();
-            el.style.transform = `translate(${event.clientX - box.left + 14}px, ${event.clientY - box.top + 14}px)`;
-          }}
-          onPointerLeave={() => { if (preview.current) preview.current.style.transform = "translate(-200%, -200%)"; }}
-        >
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={editing ? onEdgesChange : undefined}
-            nodesDraggable={editing && !pending && layoutMode === "manual"}
-            nodesConnectable={editing && !pending}
-            edgesUpdatable={editing && !pending}
-            elementsSelectable={editing && !pending}
-            onPaneClick={pending ? event => placeNode(pending, event) : undefined}
-            onNodeClick={pending ? undefined : handleNodeClick}
-            onDrop={editing ? onDrop : undefined}
-            onDragOver={editing ? onDragOver : undefined}
-            onConnect={editing && !pending ? onConnect : undefined}
-            connectionMode={ConnectionMode.Loose}
-            deleteKeyCode={editing && !pending ? "Delete" : null}
-            minZoom={MIN_ZOOM}
+      <div className="@container relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-slate-800 bg-slate-950 px-2 py-1 @min-[32rem]:px-4">
+          <button
+            onClick={() => setIsSidebarOpen(true)}
+            aria-expanded={isSidebarOpen}
+            aria-controls="tools"
+            className="grid size-11 place-items-center rounded-lg text-slate-300 hover:bg-slate-800 lg:hidden"
+            aria-label="Open workspace"
           >
-            <MiniMap
-              nodeStrokeWidth={2}
-              zoomable
-              pannable
-              maskColor={backgroundColor === 'white' ? 'rgba(241, 245, 249, 0.4)' : 'rgba(15, 23, 42, 0.4)'}
-              style={{
-                borderRadius: '1rem',
+            <Menu size={20} />
+          </button>
+          <span className="hidden items-center gap-2 text-sm font-medium text-slate-300 lg:@min-[46rem]:flex">
+            {viewsData[activeView as keyof typeof viewsData].name}
+            <span className="font-mono text-xs text-blue-300">{nodes.length} nodes</span>
+          </span>
+          <ViewModeToggle value={mainView} onChange={view => { setPending(null); setMainView(view); setIsChatVisible(false); }} />
+          <button
+            ref={chatButton}
+            type="button"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-blue-400/50 bg-gradient-to-r from-blue-500/20 to-cyan-400/10 px-2.5 text-sm font-semibold text-blue-100 transition-colors hover:border-cyan-300 hover:text-white aria-expanded:border-slate-600 aria-expanded:bg-none aria-expanded:bg-slate-800 @min-[26rem]:gap-2 @min-[26rem]:px-3"
+            aria-controls="lab-chat"
+            aria-label={isAIGeneratorOpen ? "Close generator" : isChatVisible ? "Close chat" : "Ask AI about the lab"}
+            aria-expanded={isChatVisible || isAIGeneratorOpen}
+            onClick={() => {
+              setIsChatVisible(!isChatVisible && !isAIGeneratorOpen);
+              setIsAIGeneratorOpen(false);
+            }}
+          >
+            {isChatVisible || isAIGeneratorOpen ? (
+              <>
+                <X size={18} aria-hidden />
+                <span>Close</span>
+              </>
+            ) : (
+              <>
+                <MessageCircleMore size={19} className="text-cyan-300" aria-hidden />
+                <span>Ask AI<span className="hidden @min-[52rem]:inline"> about the lab</span></span>
+              </>
+            )}
+          </button>
+        </div>
+        <div className={`relative min-h-0 flex-1 overflow-hidden ${
+          backgroundColor === 'slate' ? 'bg-slate-950' :
+          backgroundColor === 'black' ? 'bg-black' :
+          backgroundColor === 'white' ? 'bg-white' : 'bg-slate-500'
+        }`}>
+          {/* React Flow canvas - kept mounted to preserve positions, hidden when inactive */}
+          <div
+            className={`lab-canvas absolute inset-0 ${mainView !== "diagram" ? "hidden" : ""}`}
+            ref={canvasRef}
+            onKeyDownCapture={event => {
+              if (editing || (event.key !== "Enter" && event.key !== " ")) return;
+              const target = event.target;
+              if (!(target instanceof HTMLElement) || !target.matches(".react-flow__node")) return;
+              const item = currentTopology.find(node => node.id === target.dataset.id);
+              if (item) {
+                event.preventDefault();
+                event.stopPropagation();
+                setSelected(item);
+              }
+            }}
+            data-mode={editing ? "edit" : "explore"}
+            data-placing={pending ? "true" : undefined}
+            onPointerMove={event => {
+              const el = preview.current;
+              if (!el || event.pointerType === "touch") return;
+              const box = event.currentTarget.getBoundingClientRect();
+              el.style.transform = `translate(${event.clientX - box.left + 14}px, ${event.clientY - box.top + 14}px)`;
+            }}
+            onPointerLeave={() => { if (preview.current) preview.current.style.transform = "translate(-200%, -200%)"; }}
+          >
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={editing ? onEdgesChange : undefined}
+              edgesFocusable={editing}
+              nodesDraggable={editing && !pending && layoutMode === "manual"}
+              nodesConnectable={editing && !pending}
+              edgesUpdatable={editing && !pending}
+              elementsSelectable={editing && !pending}
+              onPaneClick={pending ? event => placeNode(pending, event) : undefined}
+              onNodeClick={pending ? undefined : handleNodeClick}
+              onDrop={editing ? onDrop : undefined}
+              onDragOver={editing ? onDragOver : undefined}
+              onConnect={editing && !pending ? onConnect : undefined}
+              connectionMode={ConnectionMode.Loose}
+              deleteKeyCode={editing && !pending ? "Delete" : null}
+              minZoom={MIN_ZOOM}
+            >
+              <MiniMap
+                nodeStrokeWidth={2}
+                zoomable
+                pannable
+                maskColor={backgroundColor === 'white' ? 'rgba(241, 245, 249, 0.4)' : 'rgba(15, 23, 42, 0.4)'}
+                style={{
+                  borderRadius: '1rem',
+                }}
+                className="hidden md:block"
+              />
+              <Background
+                variant={backgroundPattern === "none" ? undefined : (backgroundPattern as BackgroundVariant)}
+                gap={24}
+                size={backgroundPattern === "none" ? 0 : 1}
+                color={backgroundPattern === "none" ? "transparent" : (backgroundColor === 'white' ? '#cbd5e1' : '#1e293b')}
+              />
+            </ReactFlow>
+
+            {pending && (
+              <>
+                <div ref={preview} className="pointer-events-none absolute top-0 left-0 z-30 flex items-center gap-2 rounded-lg border border-blue-400 bg-slate-900 px-3 py-2 text-sm text-slate-100 shadow-xl" style={{ transform: "translate(-200%, -200%)" }} aria-hidden="true">
+                  <span style={{ color: pending.color }}>{pending.icon}</span>{pending.name}
+                </div>
+                <div role="status" className="absolute top-20 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 whitespace-nowrap rounded-xl bg-slate-900 border border-blue-400/50 pl-3 pr-1 text-sm text-blue-200">
+                  Place {pending.name} on the map
+                  <button aria-label="Cancel placement" title="Cancel (Esc)" className="p-3 hover:text-white" onClick={() => setPending(null)}><X size={16} /></button>
+                </div>
+              </>
+            )}
+            {!pending && nodes.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-slate-400">
+                <p className="text-lg font-semibold text-slate-200">{activeView === "full" ? "Empty canvas" : "No nodes in this filter"}</p>
+                {editing && <p className="text-sm">Choose a device from the node palette.</p>}
+              </div>
+            )}
+            <CanvasControls key={canvasVersion} filter={activeView} nodes={nodes} active={mainView === "diagram"} />
+          </div>
+
+          {/* Hardware Table */}
+          {mainView === "hardware" && (
+            <div className="absolute inset-0 overflow-auto bg-slate-950">
+              <HardwareTable topology={filteredTopology} onSelectNode={handleTableNodeSelect} />
+            </div>
+          )}
+
+          {/* Services Table */}
+          {mainView === "services" && (
+            <div className="absolute inset-0 overflow-auto bg-slate-950">
+              <ServicesTable topology={filteredTopology} onSelectNode={handleTableNodeSelect} />
+            </div>
+          )}
+
+          <div id="lab-chat" hidden={!isChatVisible && !isAIGeneratorOpen}
+              className="absolute right-2 top-1 z-30 max-h-[calc(100%-0.5rem)] overflow-auto rounded-2xl"
+              onKeyDown={event => {
+                if (event.key === "Escape") {
+                  chatButton.current?.focus();
+                  setIsChatVisible(false);
+                  setIsAIGeneratorOpen(false);
+                }
               }}
-              className="hidden md:block"
-            />
-            <Background
-              variant={backgroundPattern === "none" ? undefined : (backgroundPattern as BackgroundVariant)}
-              gap={24}
-              size={backgroundPattern === "none" ? 0 : 1}
-              color={backgroundPattern === "none" ? "transparent" : (backgroundColor === 'white' ? '#cbd5e1' : '#1e293b')}
-            />
-          </ReactFlow>
-          {nodes.length > 0 && <Legend />}
-          {pending && (
-            <>
-              <div ref={preview} className="pointer-events-none absolute top-0 left-0 z-30 flex items-center gap-2 rounded-lg border border-blue-400 bg-slate-900 px-3 py-2 text-sm text-slate-100 shadow-xl" style={{ transform: "translate(-200%, -200%)" }} aria-hidden="true">
-                <span style={{ color: pending.color }}>{pending.icon}</span>{pending.name}
-              </div>
-              <div role="status" className="absolute top-20 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 whitespace-nowrap rounded-xl bg-slate-900 border border-blue-400/50 pl-3 pr-1 text-sm text-blue-200">
-                Place {pending.name} on the map
-                <button aria-label="Cancel placement" title="Cancel (Esc)" className="p-3 hover:text-white" onClick={() => setPending(null)}><X size={16} /></button>
-              </div>
-            </>
-          )}
-          {!pending && nodes.length === 0 && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-slate-400">
-              <p className="text-lg font-semibold text-slate-200">{activeView === "full" ? "Empty canvas" : "No nodes in this filter"}</p>
-              {editing && <p className="text-sm">Choose a device from the node palette.</p>}
-            </div>
-          )}
-          <CanvasControls key={canvasVersion} filter={activeView} nodes={nodes} active={mainView === "diagram"} />
-        </div>
-
-        {/* Hardware Table */}
-        {mainView === "hardware" && (
-          <div className={`absolute inset-0 overflow-auto pb-16 ${
-            backgroundColor === 'slate' ? 'bg-slate-950' :
-            backgroundColor === 'black' ? 'bg-black' :
-            backgroundColor === 'white' ? 'bg-white' :
-            'bg-slate-500'
-          }`}>
-            <HardwareTable topology={filteredTopology} onSelectNode={handleTableNodeSelect} />
+            >
+              <div hidden={isAIGeneratorOpen}><ChatWithInfra open={isChatVisible && !isAIGeneratorOpen} infrastructureData={currentTopology} /></div>
+              {isAIGeneratorOpen && (
+                <GeneratorChat
+                  currentTopology={currentTopology}
+                  onClose={() => setIsAIGeneratorOpen(false)}
+                  onApplyTopology={handleImportGenerated}
+                />
+              )}
           </div>
-        )}
 
-        {/* Services Table */}
-        {mainView === "services" && (
-          <div className={`absolute inset-0 overflow-auto pb-16 ${
-            backgroundColor === 'slate' ? 'bg-slate-950' :
-            backgroundColor === 'black' ? 'bg-black' :
-            backgroundColor === 'white' ? 'bg-white' :
-            'bg-slate-500'
-          }`}>
-            <ServicesTable topology={filteredTopology} onSelectNode={handleTableNodeSelect} />
-          </div>
-        )}
-
-        {/* Chat flotante - posicionado al lado del MiniMap */}
-        {/* Q&A Chat only visible when Generator is not active */}
-        <div className="absolute bottom-5 left-2 @min-[45rem]:left-4 z-30">
-          {isChatVisible && !isAIGeneratorOpen ? (
-            <div className="flex flex-col gap-2">
-              <ChatWithInfra infrastructureData={currentTopology} />
-              <button
-                onClick={() => setIsChatVisible(false)}
-                className="self-start p-3 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
-                title="Ocultar chat"
-                aria-label="Ocultar chat"
-              >
-                <MessageSquare size={18} />
-              </button>
+          {/* Save Message Notification */}
+          {saveMessage && (
+            <div role="status" className="pointer-events-none absolute top-4 left-1/2 transform -translate-x-1/2 z-20 px-4 py-2 bg-slate-800 text-slate-100 rounded-lg shadow-lg animate-fade-in font-medium text-sm">
+              {saveMessage}
             </div>
-          ) : !isAIGeneratorOpen ? (
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setIsChatVisible(true)}
-                className="p-3 bg-slate-900/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-xl text-blue-400 hover:text-blue-300 hover:bg-slate-800/95 transition-all"
-                title="Mostrar chat"
-                aria-label="Mostrar chat"
-              >
-                <MessageSquare size={18} />
-              </button>
-            </div>
-          ) : null}
-          
-          {/* Generator Chat - replaces Q&A when active */}
-          {isAIGeneratorOpen && (
-            <GeneratorChat
-              currentTopology={currentTopology}
-              onClose={() => setIsAIGeneratorOpen(false)}
-              onApplyTopology={handleImportGenerated}
-            />
           )}
         </div>
-
-        {/* Save Message Notification */}
-        {saveMessage && (
-          <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20 px-4 py-2 bg-emerald-500 text-white rounded-lg shadow-lg animate-fade-in font-medium text-sm">
-            {saveMessage}
-          </div>
-        )}
       </div>
 
-      {/* ===== SIDE PANEL ===== */}
-      {/* Panel modal en móviles, fixed en desktop */}
       {selected && (
-        <>
-          {/* Overlay para cerrar panel en móviles */}
-          {isPanelOpen && (
-            <div
-              className="md:hidden fixed inset-0 bg-black/50 z-40"
-              onClick={() => setIsPanelOpen(false)}
-            />
-          )}
-          
-          <div className={`
-            fixed md:relative
-            inset-y-0 right-0
-            z-50 md:z-auto
-            transform md:transform-none transition-transform duration-300
-            ${isPanelOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}
-          `}>
-            <NodePanel
-              key={selected.id}
-              node={selected} 
-              onClose={() => {
-                setSelected(null);
-                setIsPanelOpen(false);
-              }}
-              onEdit={editing ? handleEditNode : undefined}
-              onDelete={editing ? handleDeleteNode : undefined}
-            />
-          </div>
-        </>
+        <WorkspacePanel side="details" label={selected.name} open={!modalOpen} onClose={() => setSelected(null)}>
+          <NodePanel
+            key={selected.id}
+            node={selected}
+            onClose={() => setSelected(null)}
+            onEdit={editing ? handleEditNode : undefined}
+            onDelete={editing ? handleDeleteNode : undefined}
+          />
+        </WorkspacePanel>
       )}
 
       {/* Hidden file input for import */}

@@ -1,5 +1,6 @@
 "use client";
 
+import { getStatus } from "@/lib/treeToFlow";
 import { InfraItem } from "@/lib/infraTypes";
 import { Server, Layers, Network, GitBranch, Package, X, Globe, ExternalLink, Edit2, Trash2, FileText, Code2, StickyNote, Maximize2, Minimize2, ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -46,7 +47,7 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
   // Generar texto para mostrar (IP/DNS + puerto)
   const getAccessText = () => {
     const host = node.dns || node.ip;
-    if (!host) return null;
+    if (!host) return node.url ?? (node.port ? `Port ${node.port}` : null);
     
     if (node.port) {
       return `${host}:${node.port}`;
@@ -58,8 +59,8 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
   
   // Determine panel width based on state
   const getPanelWidth = () => {
-    if (isCollapsed) return "w-0 md:w-0";
-    if (isExpanded) return "w-full md:w-[700px] lg:w-[800px]";
+    if (isCollapsed) return "w-full md:w-0";
+    if (isExpanded) return "w-full md:w-[min(44rem,calc(100vw-20rem))] lg:w-[min(50rem,calc(100vw-38rem))]";
     return "w-full md:w-[340px]";
   };
 
@@ -87,21 +88,21 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
       )}
       
       {/* Panel */}
-      <aside className={`
+      <aside aria-label="Node details" className={`
         ${getPanelWidth()}
-        h-full backdrop-blur-xl bg-slate-900/70 border-l border-slate-800 
+        h-full [overflow-wrap:anywhere] bg-slate-900 border-l border-slate-800
         overflow-y-auto transition-all duration-300 ease-in-out
-        ${isCollapsed ? "opacity-0 pointer-events-none" : "opacity-100"}
+        ${isCollapsed ? "md:hidden" : "opacity-100"}
       `}>
       {/* ===== HEADER ===== */}
-      <div className="p-4 md:p-6 border-b border-slate-800">
+      <div className="p-3 md:p-4 border-b border-slate-700">
         <div className="flex items-start gap-3">
           <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
             <Server className="w-5 h-5 text-blue-400" strokeWidth={2} />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-base md:text-lg font-semibold text-slate-100 truncate">{node.name}</h2>
-            <p className="text-xs text-slate-400 mt-1">Infrastructure Node</p>
+            <h2 className="text-base md:text-lg font-semibold text-slate-100">{node.name}</h2>
+            <p className="text-xs text-slate-400 mt-1">Saved status · {getStatus(node.id)}</p>
           </div>
           
           {/* Control Buttons */}
@@ -126,11 +127,11 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
               <ChevronRight size={18} />
             </button>
             
-            {/* Close button for mobile */}
+            {/* Close details */}
             {onClose && (
               <button
                 onClick={onClose}
-                className="md:hidden p-2 rounded-lg hover:bg-slate-800 transition-colors text-slate-400"
+                className="grid size-11 place-items-center rounded-lg hover:bg-slate-800 transition-colors text-slate-400"
                 aria-label="Close panel"
               >
                 <X size={20} />
@@ -177,11 +178,12 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
         )}
 
         {/* ===== TABS ===== */}
-        <div className="flex gap-1 p-1 bg-slate-800/30 rounded-lg border border-slate-700/50">
+        <div role="group" aria-label="Node information" className="flex flex-wrap gap-1 p-1 bg-slate-800/30 rounded-lg border border-slate-700/50">
           <button
+            aria-pressed={activeTab === "overview"}
             onClick={() => handleTabChange("overview")}
             className={`
-              flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-all
+              flex-1 min-h-11 flex items-center justify-center gap-1 px-1 py-2 rounded-md text-sm font-medium transition-all
               ${activeTab === "overview" 
                 ? "bg-blue-500/20 border border-blue-500/30 text-blue-400" 
                 : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/50"
@@ -192,9 +194,10 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
             <span>Overview</span>
           </button>
           <button
+            aria-pressed={activeTab === "documentation"}
             onClick={() => handleTabChange("documentation")}
             className={`
-              flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-all
+              flex-1 min-h-11 flex items-center justify-center gap-1 px-1 py-2 rounded-md text-sm font-medium transition-all
               ${activeTab === "documentation" 
                 ? "bg-purple-500/20 border border-purple-500/30 text-purple-400" 
                 : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/50"
@@ -205,9 +208,10 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
             <span>Docs</span>
           </button>
           <button
+            aria-pressed={activeTab === "configuration"}
             onClick={() => handleTabChange("configuration")}
             className={`
-              flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-all
+              flex-1 min-h-11 flex items-center justify-center gap-1 px-1 py-2 rounded-md text-sm font-medium transition-all
               ${activeTab === "configuration" 
                 ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400" 
                 : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/50"
@@ -365,9 +369,10 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
                 <div className="pl-6 prose prose-invert prose-sm max-w-none text-slate-300 leading-relaxed">
                   <ReactMarkdown
                     components={{
-                      h1: ({...props}) => <h1 className="text-xl font-bold text-slate-100 mt-4 mb-2" {...props} />,
-                      h2: ({...props}) => <h2 className="text-lg font-bold text-slate-100 mt-3 mb-2" {...props} />,
-                      h3: ({...props}) => <h3 className="text-base font-semibold text-slate-200 mt-3 mb-1" {...props} />,
+                      pre: ({ children }) => <pre tabIndex={0} className="overflow-x-auto">{children}</pre>,
+                      h1: ({...props}) => <h4 className="text-xl font-bold text-slate-100 mt-4 mb-2" {...props} />,
+                      h2: ({...props}) => <h5 className="text-lg font-bold text-slate-100 mt-3 mb-2" {...props} />,
+                      h3: ({...props}) => <h6 className="text-base font-semibold text-slate-200 mt-3 mb-1" {...props} />,
                       p: ({...props}) => <p className="text-sm text-slate-300 mb-2" {...props} />,
                       ul: ({...props}) => <ul className="list-disc list-inside text-sm text-slate-300 space-y-1 mb-2" {...props} />,
                       ol: ({...props}) => <ol className="list-decimal list-inside text-sm text-slate-300 space-y-1 mb-2" {...props} />,
@@ -399,8 +404,8 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <FileText className="w-12 h-12 text-slate-600 mb-3" />
-                <p className="text-sm text-slate-500">No documentation available</p>
-                <p className="text-xs text-slate-600 mt-1">Add documentation in edit mode</p>
+                <p className="text-sm text-slate-300">No documentation available</p>
+                <p className="text-xs text-slate-400 mt-1">Add documentation in edit mode</p>
               </div>
             )}
 
@@ -435,6 +440,7 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
                 </div>
                 <div className="pl-6">
                   <SyntaxHighlighter
+                    tabIndex={0}
                     language="bash"
                     style={vscDarkPlus}
                     customStyle={{
@@ -452,8 +458,8 @@ export default function NodePanel({ node, onClose, onEdit, onDelete }: Props) {
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <Code2 className="w-12 h-12 text-slate-600 mb-3" />
-                <p className="text-sm text-slate-500">No configuration available</p>
-                <p className="text-xs text-slate-600 mt-1">Add configuration in edit mode</p>
+                <p className="text-sm text-slate-300">No configuration available</p>
+                <p className="text-xs text-slate-400 mt-1">Add configuration in edit mode</p>
               </div>
             )}
           </div>

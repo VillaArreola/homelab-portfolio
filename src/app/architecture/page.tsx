@@ -1,15 +1,11 @@
 import { Metadata } from 'next';
-import LabDiagram from "@/app/components/diagram/LabDiagram";
+import LabWorkspace from "@/app/components/layout/LabWorkspace";
 
 export const metadata: Metadata = {
-  title: "Architecture Diagram | Villa Arreola Lab",
+  title: "Architecture Diagram | Villa Lab",
   description: "Full infrastructure topology diagram of Martin Villa Arreola's homelab — servers, VMs, containers, and network connections.",
 };
 
 export default function Architecture() {
-  return (
-    <main className="h-screen bg-neutral-950">
-      <LabDiagram />
-    </main>
-  );
+  return <LabWorkspace title="HomeLab architecture diagram" />;
 }

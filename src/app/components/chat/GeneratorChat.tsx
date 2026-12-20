@@ -28,7 +28,7 @@ export default function GeneratorChat({ currentTopology, onClose, onApplyTopolog
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "nearest" });
   };
 
   useEffect(() => {
@@ -166,7 +166,7 @@ export default function GeneratorChat({ currentTopology, onClose, onApplyTopolog
   };
 
   return (
-    <div className="w-[380px] bg-slate-900/95 backdrop-blur-xl border border-purple-700/50 shadow-2xl rounded-2xl flex flex-col">
+    <div className="w-[min(380px,calc(100cqw-1.5rem))] bg-slate-900/95 backdrop-blur-xl border border-purple-700/50 shadow-2xl rounded-2xl flex flex-col">
       {/* Header con toggle */}
       <div 
         className="flex items-center justify-between px-3 py-2 border-b border-purple-700/50 rounded-t-2xl bg-gradient-to-r from-purple-600/10 to-pink-600/10 cursor-pointer"
@@ -190,6 +190,7 @@ export default function GeneratorChat({ currentTopology, onClose, onApplyTopolog
             }}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all"
             title={isCollapsed ? "Expand" : "Collapse"}
+            aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? "Expand" : "Collapse"}
           >
             {isCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -212,7 +213,7 @@ export default function GeneratorChat({ currentTopology, onClose, onApplyTopolog
       {!isCollapsed && (
         <>
           {/* Messages Container */}
-          <div className="h-[400px] overflow-y-auto p-3 space-y-2">
+          <div className="h-[clamp(5rem,calc(100dvh-21rem),400px)] overflow-y-auto p-3 space-y-2">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center space-y-3">
                 <div className="relative">
@@ -333,13 +334,14 @@ export default function GeneratorChat({ currentTopology, onClose, onApplyTopolog
           <div className="border-t border-purple-700/50 p-2">
             <div className="flex gap-2">
               <input
+                aria-label="Describe your infrastructure"
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyPress={handleKeyPress}
                 placeholder="Describe your infrastructure..."
                 disabled={isGenerating}
-                className="flex-1 px-3 py-1.5 text-xs bg-slate-800/50 border border-slate-700 rounded-lg text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-purple-500/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="min-h-11 min-w-0 flex-1 px-3 py-1.5 text-base bg-slate-800/50 border border-slate-700 rounded-lg text-slate-200 placeholder:text-slate-400 focus:outline-cyan-300 focus:border-purple-500/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               />
               <button
                 onClick={generateTopology}

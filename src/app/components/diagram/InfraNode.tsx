@@ -39,7 +39,7 @@ export default function InfraNode({ data, isConnectable }: Props) {
   
   // Determinar si debe mostrar mensaje de alerta
   const showAlert = status === "down";
-  const alertMessage = data.label.includes("Proxmox") ? "Check Storage" : "Attention Required";
+  const alertMessage = "Recorded as down";
   
   // Generar texto de acceso (IP/DNS + puerto)
   const getAccessText = () => {
@@ -133,7 +133,9 @@ export default function InfraNode({ data, isConnectable }: Props) {
           ${status === "unknown" ? "bg-slate-500" : ""}
           ${status === "off" ? "bg-slate-600" : ""}
         `}
-        title={`Status: ${status}`}
+        role="img"
+        aria-label={`Saved status: ${status}`}
+        title={`Saved status: ${status}`}
       />
 
       {/* ===== OFF LABEL ===== */}

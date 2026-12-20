@@ -31,8 +31,9 @@ export default function CanvasControls({ nodes, filter, active }: Props) {
 
   const frame = useCallback((mode: "fit" | "center" | "initial") => {
     if (!ready) return;
-    // Reserve the top and bottom rails, including the legend and minimap on large canvases.
-    const inset = Math.min(height * 0.24, width >= 720 && height >= 500 ? 176 : 86);
+    // Leave space below the nodes for the controls and the minimap.
+    const bottom = Math.min(height * 0.42, width >= 720 && height >= 500 ? 176 : 78);
+    const availableHeight = height - bottom;
     const bounds = getNodesBounds(nodes);
     let centerX = bounds.x + bounds.width / 2;
     // On narrow screens the middle of a wide tree can be an empty gap.
@@ -48,14 +49,14 @@ export default function CanvasControls({ nodes, filter, active }: Props) {
       const closest = hosts.sort((a, b) => distance(a) - distance(b))[0];
       if (closest) centerX = middle(closest);
     }
-    const target = getViewportForBounds(bounds, width, height - 2 * inset, MIN_ZOOM, MAX_ZOOM, 0.1);
+    const target = getViewportForBounds(bounds, width, availableHeight, MIN_ZOOM, MAX_ZOOM, 0.1);
     // Start close enough to explore on a phone. Fit View always shows the whole selection.
     const level = mode === "center" ? zoom :
       mode === "initial" && width < 720 ? Math.max(0.5, target.zoom) : target.zoom;
 
     setViewport({
       x: width / 2 - centerX * level,
-      y: height / 2 - (bounds.y + bounds.height / 2) * level,
+      y: availableHeight / 2 - (bounds.y + bounds.height / 2) * level,
       zoom: level,
     }, { duration: mode === "initial" ? 0 : motionDuration() });
   }, [height, nodes, ready, setViewport, width, zoom]);

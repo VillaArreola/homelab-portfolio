@@ -264,7 +264,7 @@ function getIconColor(type: string, id: string, customColor?: string): string {
 
 // ================================
 // Helper de estado para nodos
-function getStatus(id: string): "up" | "down" | "unknown" | "off" {
+export function getStatus(id: string): "up" | "down" | "unknown" | "off" {
   const status = statusMap[id as keyof typeof statusMap];
   if (status === "up" || status === "down" || status === "off") {
     return status;

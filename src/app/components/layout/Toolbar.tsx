@@ -59,6 +59,7 @@ import {
   Cpu,
 } from "lucide-react";
 import type { Node } from "reactflow";
+import Legend from "../diagram/Legend";
 import NodeExplorer from "./NodeExplorer";
 import viewsData from "@/data/views.json";
 import { SavedLayout } from "@/lib/layoutStorage";
@@ -193,6 +194,7 @@ export default function Toolbar({
   backgroundPattern,
   onBackgroundPatternChange,
 }: ToolbarProps) {
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [paletteExpanded, setPaletteExpanded] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -212,10 +214,13 @@ export default function Toolbar({
 
   const handleClearSearch = () => {
     setSearchQuery("");
+    searchRef.current?.focus();
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && searchQuery) {
+      e.preventDefault();
+      e.stopPropagation();
       handleClearSearch();
     }
   };
@@ -248,22 +253,23 @@ export default function Toolbar({
   const query = searchQuery.trim().toLowerCase();
 
   return (
-    <aside aria-label="Lab workspace" className="lab-tools w-64 md:w-72 h-full border-r border-slate-800 flex flex-col bg-slate-950">
+    <aside aria-label="Lab workspace" className="lab-tools w-full lg:w-72 h-full overflow-y-auto border-r border-slate-800 flex flex-col bg-slate-950">
       <div className="p-3 md:p-4 border-b border-slate-800/80">
         <div role="group" aria-label="Workspace mode" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/80 p-1 text-sm font-medium">
           <button aria-pressed={!editing} onClick={() => onEditingChange(false)}
-            className="flex items-center justify-center gap-2 rounded-lg min-h-10 text-slate-400 hover:text-slate-100 aria-pressed:bg-blue-500/15 aria-pressed:text-blue-300 aria-pressed:ring-1 aria-pressed:ring-blue-500/30">
+            className="flex items-center justify-center gap-2 rounded-lg min-h-11 text-slate-400 hover:text-slate-100 aria-pressed:bg-blue-500/15 aria-pressed:text-blue-300 aria-pressed:ring-1 aria-pressed:ring-blue-500/30">
             <Eye size={16} /> Explore
           </button>
           <button aria-pressed={editing} onClick={() => onEditingChange(true)}
-            className="flex items-center justify-center gap-2 rounded-lg min-h-10 text-slate-400 hover:text-slate-100 aria-pressed:bg-purple-500/15 aria-pressed:text-purple-300 aria-pressed:ring-1 aria-pressed:ring-purple-500/30">
+            className="flex items-center justify-center gap-2 rounded-lg min-h-11 text-slate-400 hover:text-slate-100 aria-pressed:bg-purple-500/15 aria-pressed:text-purple-300 aria-pressed:ring-1 aria-pressed:ring-purple-500/30">
             <PencilLine size={16} /> Edit mode
           </button>
         </div>
       </div>
-      <div key={editing ? "edit" : "explore"} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-5">
-        <form onSubmit={handleSearchSubmit} className="relative">
+      <div key={editing ? "edit" : "explore"} className="flex-1 p-3 md:p-4 space-y-5">
+        <form role="search" onSubmit={handleSearchSubmit} className="relative">
           <input
+            ref={searchRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -272,10 +278,10 @@ export default function Toolbar({
             placeholder="Find node..."
             suppressHydrationWarning
             className="
-              w-full px-3 py-2 pl-9 pr-9
-              bg-slate-800/50 border border-slate-700
-              rounded-lg text-sm text-slate-200
-              placeholder:text-slate-500
+              min-h-11 w-full py-2 pl-9 pr-11
+              bg-slate-800/50 border border-slate-500
+              rounded-lg text-base text-slate-200
+              placeholder:text-slate-400
               focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 focus:border-blue-500/50 focus:bg-slate-800/70
               transition-all
             "
@@ -286,9 +292,9 @@ export default function Toolbar({
               type="button"
               onClick={handleClearSearch}
               className="
-                absolute right-2 top-1/2 -translate-y-1/2
-                p-1 rounded hover:bg-slate-700/50
-                text-slate-500 hover:text-slate-300
+                absolute right-0 top-1/2 -translate-y-1/2
+                grid size-11 place-items-center rounded hover:bg-slate-700/50
+                text-slate-300 hover:text-slate-300
                 transition-all
               "
               aria-label="Clear search"
@@ -297,6 +303,7 @@ export default function Toolbar({
             </button>
           )}
         </form>
+        {query && <NodeExplorer nodes={nodes} query={query} selectedId={selectedId} onLocate={onSearch} />}
 
       {editing && (
         <div className="editor-tools space-y-2">
@@ -424,6 +431,7 @@ export default function Toolbar({
           {/* Import - Unified */}
           <div className="flex flex-col gap-1">
             <button
+              aria-expanded={importMenuOpen}
               onClick={() => setImportMenuOpen((prev) => !prev)}
               className={
                 `flex items-center gap-2 p-2 rounded-lg transition-all w-full
@@ -489,6 +497,7 @@ export default function Toolbar({
           {/* Export To - Unified */}
           <div className="flex flex-col gap-1">
             <button
+              aria-expanded={exportMenuOpen}
               onClick={() => setExportMenuOpen((prev) => !prev)}
               className={
                 `flex items-center gap-2 p-2 rounded-lg transition-all w-full
@@ -645,7 +654,7 @@ export default function Toolbar({
               aria-pressed={activeView === id}
               onClick={() => onViewChange(id)}
               className={`
-                flex items-center gap-2 md:gap-3 min-h-10 px-2.5 rounded-lg w-full transition-colors text-left
+                flex items-center gap-2 md:gap-3 min-h-11 px-2.5 rounded-lg w-full transition-colors text-left
                 ${
                   activeView === id
                     ? "bg-blue-500/10 text-blue-400"
@@ -661,7 +670,8 @@ export default function Toolbar({
           ))}
         </div>
 
-        {!editing && (
+        {!editing && nodes.length > 0 && <Legend nodes={nodes} />}
+        {!editing && !query && (
           <NodeExplorer nodes={nodes} query={query} selectedId={selectedId} onLocate={onSearch} />
         )}
         {editing && <>
@@ -692,9 +702,8 @@ export default function Toolbar({
           </button>
         </div>
 
-        {/* Saved Layouts - Ocultar en m\u00f3viles */}
         {savedLayouts.length > 0 && (
-          <div className="hidden md:flex pt-4 flex-col gap-2">
+          <div className="flex pt-4 flex-col gap-2">
             <div className="flex items-center justify-between px-2">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 Saved Layouts
@@ -728,10 +737,10 @@ export default function Toolbar({
                   <button
                     onClick={() => onDeleteLayout(layout.id)}
                     className="
-                      opacity-0 group-hover:opacity-100 
-                      p-1 hover:bg-red-500/20 rounded 
+                      grid size-11 place-items-center hover:bg-red-500/20 rounded
                       transition-all
                     "
+                    aria-label={`Delete ${layout.name}`}
                     title="Delete layout"
                   >
                     <Trash2 size={14} className="text-red-400" />
@@ -788,6 +797,7 @@ export default function Toolbar({
             <div className="text-[10px] text-slate-500 mb-1.5">Color</div>
             <div className="flex gap-2">
               <button
+                aria-pressed={backgroundColor === "slate"}
                 onClick={() => onBackgroundColorChange("slate")}
                 className={`
                   w-10 h-10 rounded-lg transition-all
@@ -798,6 +808,7 @@ export default function Toolbar({
                 aria-label="Slate background"
               />
               <button
+                aria-pressed={backgroundColor === "black"}
                 onClick={() => onBackgroundColorChange("black")}
                 className={`
                   w-10 h-10 rounded-lg transition-all
@@ -808,6 +819,7 @@ export default function Toolbar({
                 aria-label="Black background"
               />
               <button
+                aria-pressed={backgroundColor === "white"}
                 onClick={() => onBackgroundColorChange("white")}
                 className={`
                   w-10 h-10 rounded-lg transition-all
@@ -818,6 +830,7 @@ export default function Toolbar({
                 aria-label="White background"
               />
               <button
+                aria-pressed={backgroundColor === "gray"}
                 onClick={() => onBackgroundColorChange("gray")}
                 className={`
                   w-10 h-10 rounded-lg transition-all
@@ -835,6 +848,7 @@ export default function Toolbar({
             <div className="text-[10px] text-slate-500 mb-1.5">Pattern</div>
             <div className="flex gap-1 p-1 bg-slate-800/50 rounded-lg">
               <button
+                aria-pressed={backgroundPattern === "none"}
                 onClick={() => onBackgroundPatternChange("none")}
                 className={`
                   flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all
@@ -850,6 +864,7 @@ export default function Toolbar({
                 None
               </button>
               <button
+                aria-pressed={backgroundPattern === "dots"}
                 onClick={() => onBackgroundPatternChange("dots")}
                 className={`
                   flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all
@@ -866,6 +881,7 @@ export default function Toolbar({
                 Dots
               </button>
               <button
+                aria-pressed={backgroundPattern === "lines"}
                 onClick={() => onBackgroundPatternChange("lines")}
                 className={`
                   flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all

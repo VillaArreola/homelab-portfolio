@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import Header from "./components/layout/Header";
 import CookieBanner from "./components/layout/CookieBanner";
 
 const geistSans = Geist({
@@ -13,10 +14,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const description = "Explore Martin Villa Arreola’s personal homelab, inspect saved node states and service details, or design a topology with AI assistance.";
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://lab.villaarreola.com"),
-  title: "Homelab Portfolio | Martin Villa Arreola",
-  description: "Interactive homelab infrastructure diagram with real-time monitoring and AI-powered topology generation",
+  title: "Villa Lab",
+  description,
   icons: {
     icon: [
       { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
@@ -36,9 +39,9 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "https://lab.villaarreola.com",
-    siteName: "Homelab Portfolio | Martin Villa Arreola",
-    title: "Homelab Portfolio | Martin Villa Arreola",
-    description: "Interactive homelab infrastructure diagram with real-time monitoring and AI-powered topology generation",
+    siteName: "Villa Lab",
+    title: "Villa Lab",
+    description,
     images: [
       {
         url: "/diagram1200-630.png",
@@ -51,8 +54,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Homelab Portfolio | Martin Villa Arreola",
-    description: "Interactive homelab infrastructure diagram with real-time monitoring and AI-powered topology generation",
+    title: "Villa Lab",
+    description,
     images: ["/diagram1200-630.png"],
   },
   robots: {
@@ -82,8 +85,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      {/* Browser tools can set an inline bottom margin before hydration. Keep child checks enabled. */}
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        suppressHydrationWarning
+        className={`${geistSans.variable} ${geistMono.variable} flex h-dvh flex-col bg-slate-950 font-sans text-slate-100 antialiased`}
       >
         <script
           type="application/ld+json"
@@ -97,7 +102,7 @@ export default function RootLayout({
                   "name": "Martin Villa Arreola",
                   "url": "https://www.villaarreola.com",
                   "sameAs": [
-                    "https://linkedin.com/in/villaarreola",
+                    "https://www.linkedin.com/in/villaarreola",
                     "https://github.com/villaarreola"
                   ]
                 },
@@ -105,14 +110,15 @@ export default function RootLayout({
                   "@type": "WebSite",
                   "@id": "https://lab.villaarreola.com/#website",
                   "url": "https://lab.villaarreola.com",
-                  "name": "Homelab Portfolio – Martin Villa Arreola",
-                  "description": "Interactive homelab infrastructure diagram with real-time monitoring and AI-powered topology generation",
+                  "name": "Villa Lab",
+                  "description": description,
                   "author": { "@id": "https://lab.villaarreola.com/#person" }
                 }
               ]
             })
           }}
         />
+        <Header />
         {children}
         <CookieBanner />
       </body>
