@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, CheckCircle } from "lucide-react";
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -24,16 +24,13 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  // Close on Escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onCancel]);
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || !isOpen) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -58,14 +55,14 @@ export default function ConfirmDialog({
   const styles = variantStyles[variant];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onCancel}
-      />
-
-      {/* Dialog */}
+    <dialog
+      ref={ref}
+      aria-labelledby="confirm-title"
+      aria-describedby="confirm-message"
+      className="m-auto max-h-[90dvh] w-[min(28rem,92vw)] overflow-auto rounded-xl bg-slate-900 backdrop:bg-black/60"
+      onCancel={event => { event.preventDefault(); onCancel(); }}
+      onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
+    >
       <div
         className="
           relative z-10 w-full max-w-md
@@ -82,17 +79,17 @@ export default function ConfirmDialog({
               {styles.icon}
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-semibold text-slate-100">
+              <h2 id="confirm-title" className="text-lg font-semibold text-slate-100">
                 {title}
               </h2>
-              <p className="text-sm text-slate-400 mt-1">
+              <p id="confirm-message" className="text-sm text-slate-400 mt-1">
                 {message}
               </p>
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-2">
+          <div className="flex flex-wrap gap-3 pt-2">
             <button
               onClick={onCancel}
               className="
@@ -120,6 +117,6 @@ export default function ConfirmDialog({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -1,10 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
+export const metadata = {
+  title: "Terms of Service | Villa Lab",
+  description: "Terms for using the HomeLab diagram, browser storage and AI chat.",
+};
+
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      <div className="container mx-auto px-6 py-12 max-w-4xl">
+    <main id="content" tabIndex={-1} className="flex-1 overflow-auto [overflow-wrap:anywhere] bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+      <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-12 max-w-4xl">
         {/* Back Button */}
         <Link
           href="/"
@@ -15,8 +20,8 @@ export default function TermsPage() {
         </Link>
 
         {/* Content */}
-        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-8 md:p-12">
-          <h1 className="text-4xl font-bold text-slate-100 mb-4">Terms of Service</h1>
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-4 sm:p-8 md:p-12">
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-100 mb-4">Terms of Service</h1>
           <p className="text-slate-400 mb-8">Last updated: February 15, 2026</p>
 
           <div className="prose prose-invert prose-slate max-w-none">

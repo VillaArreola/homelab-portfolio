@@ -119,10 +119,8 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
     @apply bg-background text-foreground;
   }
 }
@@ -269,3 +267,24 @@
   scrollbar-color: rgba(71, 85, 105, 0.5) rgba(15, 23, 42, 0.4);
 }
 
+:root {
+  --va-focus: #67e8f9;
+  --va-surface: #132139;
+  --va-muted: #b6c5d8;
+  color-scheme: dark;
+}
+
+:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--va-focus);
+  outline-offset: 2px;
+}
+
+:where(button, summary):not(:disabled) { cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

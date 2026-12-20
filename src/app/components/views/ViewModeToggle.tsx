@@ -17,7 +17,7 @@ const tabs: { id: MainView; label: string; Icon: React.ComponentType<{ size?: nu
 
 export default function ViewModeToggle({ value, onChange }: Props) {
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 px-1 py-1 bg-slate-800/80 backdrop-blur-sm border border-slate-700 rounded-full shadow-lg">
+    <div role="group" aria-label="Lab view" className="flex items-center gap-1">
       {tabs.map(({ id, label, Icon }) => (
         <button
           key={id}
@@ -26,15 +26,15 @@ export default function ViewModeToggle({ value, onChange }: Props) {
           title={label}
           onClick={() => onChange(id)}
           className={`
-            flex min-h-10 min-w-11 justify-center items-center gap-1.5 px-3 py-1.5 focus-visible:outline-cyan-300 rounded-full text-sm font-medium transition-all
+            flex min-h-11 min-w-11 justify-center items-center gap-1.5 px-3 py-1.5 focus-visible:outline-cyan-300 rounded-lg text-sm font-medium transition-all
             ${value === id
-              ? "bg-slate-600 text-white shadow-sm"
+              ? "bg-blue-500/15 text-cyan-200 underline underline-offset-4"
               : "text-slate-400 hover:text-white"
             }
           `}
         >
-          <Icon size={14} />
-          <span className="hidden @min-[32rem]:inline">{label}</span>
+          <Icon size={18} />
+          <span className="hidden @min-[35rem]:inline">{label}</span>
         </button>
       ))}
     </div>

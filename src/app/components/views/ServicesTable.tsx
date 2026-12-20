@@ -22,7 +22,7 @@ const getTypeColor = (type: string) => {
   return colors[type?.toLowerCase()] ?? "bg-slate-500/20 text-slate-400 border-slate-500/30";
 };
 
-const Dash = () => <span className="text-slate-600">—</span>;
+const Dash = () => <span className="text-slate-400">—</span>;
 
 export default function ServicesTable({ topology, onSelectNode }: Props) {
   const services = topology.filter(
@@ -30,22 +30,22 @@ export default function ServicesTable({ topology, onSelectNode }: Props) {
   );
 
   return (
-    <div className="p-6 pt-16">
-      <h2 className="text-lg font-semibold text-slate-100 mb-4">
+    <div className="p-3 @min-[36rem]:p-6">
+      <h2 id="ServicesTable-title" className="text-lg font-semibold text-slate-100 mb-4">
         Services{" "}
-        <span className="text-slate-500 text-sm font-normal">({services.length})</span>
+        <span className="text-slate-300 text-sm font-normal">({services.length})</span>
       </h2>
-      <div className="rounded-xl border border-slate-700 overflow-hidden bg-slate-900">
-        <table className="w-full text-sm">
+      <div role="region" tabIndex={0} aria-labelledby="ServicesTable-title" className="overflow-x-auto rounded-xl border border-slate-700 bg-slate-900">
+        <table aria-labelledby="ServicesTable-title" className="w-full text-sm [&_td]:align-middle">
           <thead>
             <tr className="bg-slate-800 text-slate-400 text-xs uppercase tracking-wider">
-              <th className="text-left px-4 py-3 font-semibold">Name</th>
-              <th className="text-left px-4 py-3 font-semibold">Type</th>
-              <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">DNS / Hostname</th>
-              <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">IP</th>
-              <th className="text-left px-4 py-3 font-semibold hidden lg:table-cell">Port</th>
-              <th className="text-left px-4 py-3 font-semibold hidden lg:table-cell">URL</th>
-              <th className="text-left px-4 py-3 font-semibold hidden xl:table-cell">Parent</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">Name</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">Type</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">DNS / Hostname</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">IP</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">Port</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">URL</th>
+              <th scope="col" className="text-left px-4 py-3 font-semibold">Parent</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
@@ -53,24 +53,34 @@ export default function ServicesTable({ topology, onSelectNode }: Props) {
               <tr
                 key={item.id}
                 onClick={() => onSelectNode(item)}
-                className="hover:bg-slate-800/60 cursor-pointer transition-colors"
+                className="hover:bg-slate-800/60 focus-within:bg-slate-800 cursor-pointer transition-colors"
               >
-                <td className="px-4 py-3 text-slate-200 font-medium">{item.name}</td>
+                <th scope="row" className="px-3 text-left font-medium">
+                  <button
+                    className="min-h-11 min-w-28 py-2 text-left text-blue-300 underline decoration-blue-400/50 underline-offset-4 hover:text-cyan-200 [overflow-wrap:anywhere]"
+                    onClick={event => {
+                      event.stopPropagation();
+                      onSelectNode(item);
+                    }}
+                  >
+                    {item.name}
+                  </button>
+                </th>
                 <td className="px-4 py-3">
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${getTypeColor(item.type)}`}>
                     {item.type}
                   </span>
                 </td>
-                <td className="px-4 py-3 hidden md:table-cell text-slate-400 font-mono text-xs">
+                <td className="px-4 py-3 text-slate-400 font-mono text-xs">
                   {item.dns ?? <Dash />}
                 </td>
-                <td className="px-4 py-3 hidden md:table-cell text-slate-400 font-mono text-xs">
+                <td className="px-4 py-3 text-slate-400 font-mono text-xs">
                   {item.ip ?? <Dash />}
                 </td>
-                <td className="px-4 py-3 hidden lg:table-cell text-slate-400 font-mono text-xs">
+                <td className="px-4 py-3 text-slate-400 font-mono text-xs">
                   {item.port ?? <Dash />}
                 </td>
-                <td className="px-4 py-3 hidden lg:table-cell">
+                <td className="px-4 py-3">
                   {item.url ? (
                     <a
                       href={item.url}
@@ -84,14 +94,14 @@ export default function ServicesTable({ topology, onSelectNode }: Props) {
                     </a>
                   ) : <Dash />}
                 </td>
-                <td className="px-4 py-3 hidden xl:table-cell text-slate-400 text-xs">
+                <td className="px-4 py-3 text-slate-400 text-xs">
                   {item.parent ?? <Dash />}
                 </td>
               </tr>
             ))}
             {services.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-12 text-center text-slate-300">
                   No services with network endpoints found
                 </td>
               </tr>
